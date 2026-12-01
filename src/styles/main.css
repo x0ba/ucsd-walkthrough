@@ -253,6 +253,178 @@ body {
   gap: 8px;
 }
 
+.hud-left-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.mp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.8);
+}
+
+.title-mp-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+
+.title-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 6px 11px;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  backdrop-filter: blur(12px);
+}
+
+.title-field input,
+.mp-input {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  padding: 5px 9px;
+  outline: none;
+  user-select: text;
+}
+
+.title-field input {
+  width: 128px;
+}
+
+.title-field input:focus,
+.mp-input:focus,
+.chat-form input:focus {
+  border-color: var(--ucsd-gold);
+}
+
+.room-badge {
+  font-size: var(--text-sm);
+  color: var(--ink);
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 8px 12px;
+  backdrop-filter: blur(12px);
+}
+
+.mp-section {
+  margin-top: 10px;
+}
+
+.mp-row-inline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.mp-row-inline .mp-input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Campus Chat & Emotes */
+.chat-dock {
+  position: absolute;
+  left: 16px;
+  bottom: 58px;
+  width: min(320px, 76vw);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 145px;
+  overflow-y: auto;
+}
+
+.chat-msg {
+  background: rgba(9, 19, 34, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: var(--text-sm);
+  color: var(--ink);
+  backdrop-filter: blur(10px);
+  word-break: break-word;
+}
+
+.chat-msg strong {
+  color: var(--ucsd-gold);
+}
+
+.chat-msg.system {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.emote-bar {
+  display: flex;
+  gap: 6px;
+}
+
+.emote-btn {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-glass);
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 4px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+}
+
+.emote-btn:hover {
+  color: var(--ink);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.chat-form input {
+  width: 100%;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  padding: 7px 11px;
+  backdrop-filter: blur(12px);
+  outline: none;
+  user-select: text;
+}
+
+.chat-form input::placeholder {
+  color: var(--ink-muted);
+}
+
 .hud-top-right {
   position: absolute;
   top: 16px;
@@ -711,6 +883,9 @@ body {
   .hud-top-left {
     top: 90px;
     left: 12px;
+  }
+  .chat-dock {
+    display: none;
   }
   .area-banner {
     top: 134px;

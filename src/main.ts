@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import './styles/main.css';
-import type { CampusData, MovementMode, TerrainData, TimePreset } from './world/types';
+import type {
+  CampusData,
+  EmoteType,
+  MovementMode,
+  TerrainData,
+  TimePreset,
+} from './world/types';
 import { TerrainSystem } from './world/terrain';
 import { createProceduralTextures } from './world/textures';
 import { BuildingSystem } from './world/buildings';
@@ -17,11 +23,22 @@ import { StuartHuntSystem } from './ui/stuartHunt';
 import { MinimapRenderer } from './ui/minimap';
 import { CampusSoundscape } from './audio/soundscape';
 import { HudManager } from './ui/hud';
+import { MultiplayerClient } from './multiplayer/network';
+import { RemotePlayerManager } from './multiplayer/remotePlayers';
 
 async function loadJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Failed to load ${url}: ${res.status}`);
   return (await res.json()) as T;
+}
+
+function isTypingInInput(): boolean {
+  const el = document.activeElement;
+  return (
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement
+  );
 }
 
 async function boot(): Promise<void> {
@@ -40,10 +57,14 @@ async function boot(): Promise<void> {
     loadJson<CampusData>('./data/campus.json'),
   ]);
 
-  setProgress(0.45, 'Constructing 3D campus geometry');
+  setProgress(0.45, 'Constructing 1:1 UCSD terrain & campus geometry');
 
   const canvas = document.getElementById('campus-canvas') as HTMLCanvasElement;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
@@ -52,16 +73,27 @@ async function boot(): Promise<void> {
   renderer.toneMappingExposure = 1.06;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.25, 6500);
+  const camera = new THREE.PerspectiveCamera(
+    54,
+    window.innerWidth / window.innerHeight,
+    0.25,
+    6500,
+  );
 
   const terrain = new TerrainSystem(terrainData);
+  terrain.applyCampusGroundTexture(campusData);
   scene.add(terrain.mesh, terrain.oceanMesh);
 
   const textures = createProceduralTextures();
   const buildings = new BuildingSystem(campusData.buildings, terrain, textures);
   scene.add(buildings.group);
 
-  const roadsAndAreas = new RoadsAndAreasSystem(campusData.roads, campusData.areas, terrain, textures);
+  const roadsAndAreas = new RoadsAndAreasSystem(
+    campusData.roads,
+    campusData.areas,
+    terrain,
+    textures,
+  );
   scene.add(roadsAndAreas.group);
 
   const trees = new TreeSystem(campusData.trees, terrain, campusData.landmarks.sunGod);
@@ -86,6 +118,9 @@ async function boot(): Promise<void> {
 
   const character = new TritonCharacter();
   scene.add(character.group);
+
+  const remotePlayers = new RemotePlayerManager();
+  scene.add(remotePlayers.group);
 
   const player = new PlayerController(terrain);
   const cameraSys = new CameraSystem();
@@ -125,6 +160,16 @@ async function boot(): Promise<void> {
     hud.setPerspectiveLabel(cameraSys.perspective === 'first');
   };
 
+  const triggerEmote = (emote: EmoteType) => {
+    if (player.mode !== 'walk') {
+      player.mode = 'walk';
+      hud.setActiveMode('walk');
+    }
+    player.triggerEmote(emote);
+  };
+
+  let mpClient: MultiplayerClient | null = null;
+
   const hud = new HudManager(zones, stuart, minimap, {
     onPlay: () => {
       appState = 'playing';
@@ -133,7 +178,7 @@ async function boot(): Promise<void> {
     },
     onOpenCustomizer: () => {
       appState = 'customizer';
-      player.teleport(0, 48, 0, terrain);
+      player.teleport(2, 48, 0, terrain);
       character.group.visible = true;
       cameraSys.snapToCustomizer(player, customizerYaw);
     },
@@ -141,7 +186,10 @@ async function boot(): Promise<void> {
       appState = 'playing';
       cameraSys.snapToGame(player, terrain);
     },
-    onAvatarChange: (cfg) => character.applyConfig(cfg),
+    onAvatarChange: (cfg) => {
+      character.applyConfig(cfg);
+      mpClient?.setAvatar(cfg);
+    },
     onModeChange: (m) => {
       player.mode = m;
     },
@@ -151,12 +199,61 @@ async function boot(): Promise<void> {
       player.teleport(x, z, yaw, terrain);
       cameraSys.snapToGame(player, terrain);
       const entered = areaTracker.update(x, z);
-      if (entered) hud.showAreaBanner(entered);
+      if (entered) {
+        hud.showAreaBanner(entered);
+        mpClient?.setZone(entered.name);
+      }
     },
     onToggleSound: () => sound.toggle(),
     onJump: () => player.jump(),
     onTouchMove: (dx, dy) => player.setTouchMove(dx, dy),
+    onNameChange: (name) => mpClient?.setDisplayName(name),
+    onRoomChange: (roomId) => {
+      if (!mpClient) return;
+      mpClient.switchRoom(roomId);
+      hud.appendChat(null, `Joined room "${mpClient.roomId}"`);
+      hud.updateMultiplayerStatus(mpClient.roomId, remotePlayers.getSnapshots());
+    },
+    onCopyInvite: () => mpClient?.getShareUrl() || window.location.href,
+    onSendChat: (text) => {
+      if (!mpClient) return;
+      const pkt = mpClient.sendChat(text);
+      if (pkt) hud.appendChat(pkt.name, pkt.text);
+    },
+    onEmote: triggerEmote,
   });
+
+  mpClient = new MultiplayerClient(hud.getAvatarConfig(), {
+    onPeerProfile: (prof) => {
+      const isNew = remotePlayers.upsertProfile(prof);
+      if (isNew) {
+        hud.appendChat(null, `${prof.name} arrived on campus`);
+      }
+      if (mpClient) {
+        hud.updateMultiplayerStatus(mpClient.roomId, remotePlayers.getSnapshots());
+      }
+    },
+    onPeerState: (st) => {
+      remotePlayers.applyState(st);
+    },
+    onPeerLeave: (clientId, name) => {
+      remotePlayers.removePeer(clientId);
+      if (name) hud.appendChat(null, `${name} left campus`);
+      if (mpClient) {
+        hud.updateMultiplayerStatus(mpClient.roomId, remotePlayers.getSnapshots());
+      }
+    },
+    onChat: (msg) => {
+      remotePlayers.showChatBubble(msg.id, msg.text);
+      hud.appendChat(msg.name, msg.text);
+    },
+    onStatusChange: (roomId) => {
+      hud.updateMultiplayerStatus(roomId, remotePlayers.getSnapshots());
+    },
+  });
+
+  hud.setMultiplayerIdentity(mpClient.displayName, mpClient.roomId);
+  hud.appendChat(null, `Connected to ${mpClient.roomId === 'ucsd-campus' ? 'Public Campus' : mpClient.roomId}`);
 
   // Pointer & mouse look / drag orbit
   let dragging = false;
@@ -194,7 +291,14 @@ async function boot(): Promise<void> {
   });
 
   window.addEventListener('pointerup', () => {
-    if (dragging && !dragMoved && appState === 'playing' && !hud.isMapOpen && window.innerWidth > 820) {
+    if (
+      dragging &&
+      !dragMoved &&
+      appState === 'playing' &&
+      !hud.isMapOpen &&
+      !isTypingInInput() &&
+      window.innerWidth > 820
+    ) {
       if (document.pointerLockElement !== canvas) {
         canvas.requestPointerLock?.();
       }
@@ -206,18 +310,32 @@ async function boot(): Promise<void> {
     'wheel',
     (e) => {
       if (appState !== 'playing' || cameraSys.perspective !== 'third') return;
-      cameraSys.distance = THREE.MathUtils.clamp(cameraSys.distance + e.deltaY * 0.008, 3.5, 24);
+      cameraSys.distance = THREE.MathUtils.clamp(cameraSys.distance + e.deltaY * 0.008, 3.2, 22);
     },
     { passive: true },
   );
 
-  // Keyboard bindings
+  // Keyboard bindings (guarded when typing in name/room/chat inputs)
   window.addEventListener('keydown', (e) => {
+    if (isTypingInInput()) {
+      player.clearKeys();
+      return;
+    }
     if (appState !== 'playing') return;
-    player.bindKey(e.code, true);
 
+    player.bindKey(e.code, true);
     if (e.repeat) return;
-    if (e.code === 'KeyB') toggleMode('scooter');
+
+    if (e.code === 'Enter') {
+      e.preventDefault();
+      hud.focusChat();
+      return;
+    }
+
+    if (e.code === 'Digit1') triggerEmote('wave');
+    else if (e.code === 'Digit2') triggerEmote('cheer');
+    else if (e.code === 'Digit3') triggerEmote('dance');
+    else if (e.code === 'KeyB') toggleMode('scooter');
     else if (e.code === 'KeyF') toggleMode('glide');
     else if (e.code === 'KeyV') togglePerspective();
     else if (e.code === 'KeyM') hud.toggleMap();
@@ -254,8 +372,14 @@ async function boot(): Promise<void> {
   // Expose lightweight debug hook for verification
   (window as unknown as Record<string, unknown>).__ucsd = {
     player,
+    mpClient,
+    remotePlayers,
     setPreset,
-    enterGame: () => hud.enterGame(),
+    enterGame: () => {
+      appState = 'playing';
+      hud.enterGame();
+      cameraSys.snapToGame(player, terrain);
+    },
   };
 
   let lastTime = performance.now();
@@ -274,12 +398,15 @@ async function boot(): Promise<void> {
       player.update(dt, false, terrain, buildings, character);
       cameraSys.updateCustomizer(dt, camera, player, customizerYaw);
     } else {
-      const canMove = !hud.isMapOpen;
+      const canMove = !hud.isMapOpen && !isTypingInInput();
       player.update(dt, canMove, terrain, buildings, character);
       cameraSys.updateInGame(dt, camera, player, terrain);
 
       const zone = areaTracker.update(player.position.x, player.position.z);
-      if (zone) hud.showAreaBanner(zone);
+      if (zone) {
+        hud.showAreaBanner(zone);
+        mpClient?.setZone(zone.name);
+      }
 
       stuart.update(dt, elapsed, player.position, (piece) => {
         sound.playDiscoverChime();
@@ -287,9 +414,27 @@ async function boot(): Promise<void> {
       });
 
       sound.update(dt, player.currentSpeed, player.mode, player.grounded);
-      hud.update(dt, player.position.x, player.position.z, player.cameraYaw);
+      mpClient?.publishState(
+        player.position.x,
+        player.position.y,
+        player.position.z,
+        player.characterYaw,
+        player.currentSpeed,
+        player.mode,
+        player.grounded,
+        player.turnRate,
+        player.activeEmote,
+      );
+      hud.update(
+        dt,
+        player.position.x,
+        player.position.z,
+        player.cameraYaw,
+        remotePlayers.getSnapshots(),
+      );
     }
 
+    remotePlayers.update(dt, camera.position);
     living.update(dt, elapsed, player.position, terrain);
     atmosphere.update(player.position, elapsed, terrain, landmarks);
     renderer.render(scene, camera);

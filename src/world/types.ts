@@ -1,10 +1,14 @@
 export type BuildingStyle =
   | 'brutalist'
   | 'sandstone'
+  | 'terracotta'
   | 'modern'
   | 'athletic'
   | 'residential'
-  | 'parking';
+  | 'parking'
+  | 'research';
+
+export type EmoteType = 'wave' | 'cheer' | 'dance';
 
 export interface CampusBuilding {
   name?: string;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AvatarConfig, MovementMode } from '../world/types';
+import type { AvatarConfig, EmoteType, MovementMode } from '../world/types';
 
 export const DEFAULT_AVATAR: AvatarConfig = {
   hoodieColor: '#00629b',
@@ -27,6 +27,7 @@ export class TritonCharacter {
   private hats: Record<string, THREE.Object3D> = {};
 
   private walkPhase = 0;
+  private emoteTime = 0;
 
   constructor(initial: AvatarConfig = DEFAULT_AVATAR) {
     this.hoodieMat = new THREE.MeshLambertMaterial({ color: initial.hoodieColor });
@@ -231,10 +232,23 @@ export class TritonCharacter {
     }
   }
 
-  update(dt: number, speed: number, mode: MovementMode, turnRate: number, grounded: boolean): void {
+  update(
+    dt: number,
+    speed: number,
+    mode: MovementMode,
+    turnRate: number,
+    grounded: boolean,
+    emote: EmoteType | null = null,
+  ): void {
     const isScooter = mode === 'scooter';
     const isGlide = mode === 'glide';
     this.scooterGroup.visible = isScooter;
+
+    if (emote) {
+      this.emoteTime += dt;
+    } else {
+      this.emoteTime = 0;
+    }
 
     if (isScooter) {
       this.bodyGroup.position.y = 0.16;
@@ -255,6 +269,32 @@ export class TritonCharacter {
       this.armR.rotation.set(0.2, 0, -0.85);
       this.legL.rotation.set(0.18, 0, 0);
       this.legR.rotation.set(-0.12, 0, 0);
+      return;
+    }
+
+    if (emote && speed < 0.4 && grounded) {
+      const t = this.emoteTime;
+      if (emote === 'wave') {
+        this.armR.rotation.set(-0.15, 0, -2.5 + Math.sin(t * 9.5) * 0.42);
+        this.armL.rotation.set(0, 0, 0.1);
+        this.legL.rotation.x = 0;
+        this.legR.rotation.x = 0;
+      } else if (emote === 'cheer') {
+        const bounce = Math.abs(Math.sin(t * 7.5)) * 0.14;
+        this.bodyGroup.position.y = bounce;
+        this.armL.rotation.set(0, 0, 2.55 + Math.sin(t * 8) * 0.18);
+        this.armR.rotation.set(0, 0, -2.55 - Math.sin(t * 8) * 0.18);
+        this.legL.rotation.x = 0;
+        this.legR.rotation.x = 0;
+      } else if (emote === 'dance') {
+        const beat = t * 8.5;
+        this.bodyGroup.position.y = Math.abs(Math.sin(beat)) * 0.1;
+        this.bodyGroup.rotation.z = Math.sin(beat * 0.5) * 0.14;
+        this.armL.rotation.set(Math.sin(beat) * 0.8, 0, 0.55 + Math.cos(beat) * 0.3);
+        this.armR.rotation.set(-Math.sin(beat) * 0.8, 0, -0.55 - Math.cos(beat) * 0.3);
+        this.legL.rotation.x = Math.sin(beat) * 0.35;
+        this.legR.rotation.x = -Math.sin(beat) * 0.35;
+      }
       return;
     }
 

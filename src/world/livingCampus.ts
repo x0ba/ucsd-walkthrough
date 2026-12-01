@@ -35,26 +35,38 @@ interface Gull {
   phase: number;
 }
 
+interface Glider {
+  group: THREE.Group;
+  cx: number;
+  cz: number;
+  cy: number;
+  rx: number;
+  rz: number;
+  speed: number;
+  phase: number;
+}
+
 export class LivingCampusSystem {
   readonly group = new THREE.Group();
   private walkers: Walker[] = [];
   private raccoons: Raccoon[] = [];
   private gulls: Gull[] = [];
+  private gliders: Glider[] = [];
 
   constructor(terrain: TerrainSystem) {
     this.buildWalkers(terrain);
     this.buildRaccoons(terrain);
     this.buildGulls();
+    this.buildTorreyGliders();
   }
 
   private buildWalkers(terrain: TerrainSystem): void {
-    // Realistic UCSD pedestrian segments (Library Walk, Geisel Plaza, Price Center, Ridge Walk, Sun God Lawn)
     const routes: [number, number, number, number][] = [
-      [-4, 42, -4, 180],
+      [-3, 46, -3, 180],
       [4, 48, 4, 210],
       [-2, 185, 22, 165],
       [18, 160, 58, 145],
-      [-22, 22, 24, 22],
+      [-24, 20, 24, 20],
       [-28, 35, -80, 120],
       [-90, 160, -170, 265],
       [-175, 255, -210, 300],
@@ -100,7 +112,7 @@ export class LivingCampusSystem {
       const t = (i * 0.37) % 1;
       const x = r[0] + (r[2] - r[0]) * t;
       const z = r[1] + (r[3] - r[1]) * t;
-      g.position.set(x, terrain.getGroundHeight(x, z), z);
+      g.position.set(x, terrain.getSurfaceHeight(x, z), z);
 
       this.walkers.push({
         group: g,
@@ -119,7 +131,6 @@ export class LivingCampusSystem {
   }
 
   private buildRaccoons(terrain: TerrainSystem): void {
-    // Iconic UCSD campus raccoons around Sixth, Muir, Geisel, and Warren!
     const spots: [number, number][] = [
       [-16, 48],
       [24, 34],
@@ -152,7 +163,7 @@ export class LivingCampusSystem {
       tail.position.set(0, 0.26, -0.32);
 
       g.add(body, head, mask, tail);
-      g.position.set(sx, terrain.getGroundHeight(sx, sz), sz);
+      g.position.set(sx, terrain.getSurfaceHeight(sx, sz), sz);
       this.group.add(g);
 
       this.raccoons.push({
@@ -194,8 +205,40 @@ export class LivingCampusSystem {
     }
   }
 
+  private buildTorreyGliders(): void {
+    // Iconic Torrey Pines Gliderport paragliders soaring along the NW coastal bluffs
+    const colors = ['#ffcd00', '#00629b', '#e6513a', '#2aa89c', '#f3722c'];
+    const harnessMat = new THREE.MeshLambertMaterial({ color: '#1e2630' });
+
+    for (let i = 0; i < 5; i++) {
+      const g = new THREE.Group();
+      const canopy = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.8, 3.8, 1.8, 10, 1, true, -Math.PI * 0.35, Math.PI * 0.7),
+        new THREE.MeshLambertMaterial({ color: colors[i], side: THREE.DoubleSide }),
+      );
+      canopy.rotation.z = Math.PI / 2;
+      canopy.position.y = 3.2;
+
+      const pilot = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.85, 0.4), harnessMat);
+      pilot.position.y = 0.2;
+
+      g.add(canopy, pilot);
+      this.group.add(g);
+
+      this.gliders.push({
+        group: g,
+        cx: -1220 - i * 28,
+        cz: -820 + i * 95,
+        cy: 52 + (i % 3) * 12,
+        rx: 55 + (i % 2) * 25,
+        rz: 120 + i * 22,
+        speed: 0.14 + i * 0.015,
+        phase: i * 1.4,
+      });
+    }
+  }
+
   update(dt: number, timeSec: number, playerPos: THREE.Vector3, terrain: TerrainSystem): void {
-    // Update strolling students
     for (const w of this.walkers) {
       const dist = w.a.distanceTo(w.b) || 1;
       w.t += (w.dir * w.speed * dt) / dist;
@@ -208,7 +251,7 @@ export class LivingCampusSystem {
       }
       const x = w.a.x + (w.b.x - w.a.x) * w.t;
       const z = w.a.y + (w.b.y - w.a.y) * w.t;
-      w.group.position.set(x, terrain.getGroundHeight(x, z), z);
+      w.group.position.set(x, terrain.getSurfaceHeight(x, z), z);
 
       const tx = w.dir > 0 ? w.b.x : w.a.x;
       const tz = w.dir > 0 ? w.b.y : w.a.y;
@@ -221,7 +264,6 @@ export class LivingCampusSystem {
       w.armR.rotation.x = swing * 0.7;
     }
 
-    // Update campus raccoons (scurry playfully away if player gets within 6m)
     for (const r of this.raccoons) {
       const dx = r.pos.x - playerPos.x;
       const dz = r.pos.y - playerPos.z;
@@ -247,11 +289,10 @@ export class LivingCampusSystem {
 
       r.pos.x += Math.sin(r.angle) * moveSpeed * dt;
       r.pos.y += Math.cos(r.angle) * moveSpeed * dt;
-      r.group.position.set(r.pos.x, terrain.getGroundHeight(r.pos.x, r.pos.y), r.pos.y);
+      r.group.position.set(r.pos.x, terrain.getSurfaceHeight(r.pos.x, r.pos.y), r.pos.y);
       r.group.rotation.y = r.angle;
     }
 
-    // Update gliding coastal seagulls
     for (const g of this.gulls) {
       const a = timeSec * g.speed + g.phase;
       const nx = g.cx + Math.cos(a) * g.radius;
@@ -262,6 +303,17 @@ export class LivingCampusSystem {
       const flap = Math.sin(timeSec * 5.2 + g.phase) * 0.35;
       g.wingL.rotation.z = flap;
       g.wingR.rotation.z = -flap;
+    }
+
+    for (const gl of this.gliders) {
+      const a = timeSec * gl.speed + gl.phase;
+      const nx = gl.cx + Math.sin(a) * gl.rx;
+      const nz = gl.cz + Math.cos(a) * gl.rz;
+      const ny = gl.cy + Math.sin(timeSec * 0.5 + gl.phase) * 3.5;
+      const vx = Math.cos(a) * gl.rx;
+      const vz = -Math.sin(a) * gl.rz;
+      gl.group.position.set(nx, ny, nz);
+      gl.group.rotation.y = Math.atan2(vx, vz);
     }
   }
 }

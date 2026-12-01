@@ -1,24 +1,27 @@
 import * as THREE from 'three';
-import type { MovementMode } from '../world/types';
+import type { EmoteType, MovementMode } from '../world/types';
 import type { TerrainSystem } from '../world/terrain';
 import type { BuildingSystem } from '../world/buildings';
 import type { TritonCharacter } from './character';
 
 export class PlayerController {
-  readonly position = new THREE.Vector3(0, 0, 62);
+  readonly position = new THREE.Vector3(2, 0, 58);
   readonly velocity = new THREE.Vector3();
   cameraYaw = 0; // 0 looks North (-Z) straight toward Geisel Library
   characterYaw = 0;
   mode: MovementMode = 'walk';
   grounded = true;
   currentSpeed = 0;
+  turnRate = 0;
+  activeEmote: EmoteType | null = null;
 
   private keys = new Set<string>();
   private touchMove = new THREE.Vector2(0, 0);
   private lastCharYaw = 0;
+  private emoteTimer = 0;
 
   constructor(terrain: TerrainSystem) {
-    this.position.y = terrain.getGroundHeight(this.position.x, this.position.z);
+    this.position.y = terrain.getSurfaceHeight(this.position.x, this.position.z);
   }
 
   bindKey(code: string, down: boolean): void {
@@ -34,6 +37,11 @@ export class PlayerController {
     this.touchMove.set(dx, dy);
   }
 
+  triggerEmote(emote: EmoteType): void {
+    this.activeEmote = emote;
+    this.emoteTimer = 2.6;
+  }
+
   jump(): void {
     if (this.mode === 'glide') return;
     if (this.grounded) {
@@ -43,12 +51,13 @@ export class PlayerController {
   }
 
   teleport(x: number, z: number, yaw: number, terrain: TerrainSystem): void {
-    const gy = terrain.getGroundHeight(x, z);
+    const gy = terrain.getSurfaceHeight(x, z);
     this.position.set(x, gy + (this.mode === 'glide' ? 12 : 0.1), z);
     this.velocity.set(0, 0, 0);
     this.cameraYaw = yaw;
     this.characterYaw = yaw;
     this.grounded = this.mode !== 'glide';
+    this.activeEmote = null;
   }
 
   update(
@@ -84,6 +93,14 @@ export class PlayerController {
     if (inputLen > 1) {
       moveFwd /= inputLen;
       moveRight /= inputLen;
+    }
+
+    if (inputLen > 0.08 || !this.grounded || this.mode !== 'walk') {
+      this.activeEmote = null;
+      this.emoteTimer = 0;
+    } else if (this.emoteTimer > 0) {
+      this.emoteTimer -= dt;
+      if (this.emoteTimer <= 0) this.activeEmote = null;
     }
 
     const fwdX = -Math.sin(this.cameraYaw);
@@ -122,7 +139,7 @@ export class PlayerController {
     this.position.x = rx;
     this.position.z = rz;
 
-    const groundY = terrain.getGroundHeight(this.position.x, this.position.z);
+    const groundY = terrain.getSurfaceHeight(this.position.x, this.position.z);
     if (this.position.y <= groundY) {
       this.position.y = groundY;
       this.velocity.y = 0;
@@ -140,12 +157,13 @@ export class PlayerController {
       this.characterYaw += diff * Math.min(1, dt * 12);
     }
 
-    let turnRate = (this.characterYaw - this.lastCharYaw) / Math.max(dt, 0.001);
-    turnRate = THREE.MathUtils.clamp(turnRate, -3, 3);
+    let tr = (this.characterYaw - this.lastCharYaw) / Math.max(dt, 0.001);
+    tr = THREE.MathUtils.clamp(tr, -3, 3);
+    this.turnRate = tr;
     this.lastCharYaw = this.characterYaw;
 
     character.group.position.copy(this.position);
     character.group.rotation.y = this.characterYaw;
-    character.update(dt, this.currentSpeed, this.mode, turnRate, this.grounded);
+    character.update(dt, this.currentSpeed, this.mode, tr, this.grounded, this.activeEmote);
   }
 }

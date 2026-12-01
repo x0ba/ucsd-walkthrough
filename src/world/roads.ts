@@ -4,16 +4,7 @@ import type { CampusArea, CampusRoad, RoadKind } from './types';
 import type { TerrainSystem } from './terrain';
 import type { ProceduralTextures } from './textures';
 
-function buildDrapedRibbon(
-  pts: [number, number][],
-  halfWidth: number,
-  yOffset: number,
-  terrain: TerrainSystem,
-  stepMeters = 4,
-): THREE.BufferGeometry | null {
-  if (pts.length < 2) return null;
-
-  // Resample polyline so ribbons follow hillsides smoothly without sinking into terrain
+function resamplePolyline(pts: [number, number][], stepMeters: number): [number, number][] {
   const sampled: [number, number][] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const [x0, z0] = pts[i];
@@ -26,7 +17,19 @@ function buildDrapedRibbon(
     }
   }
   sampled.push(pts[pts.length - 1]);
+  return sampled;
+}
 
+function buildDrapedRibbon(
+  pts: [number, number][],
+  halfWidth: number,
+  yOffset: number,
+  terrain: TerrainSystem,
+  stepMeters = 3.5,
+): THREE.BufferGeometry | null {
+  if (pts.length < 2) return null;
+
+  const sampled = resamplePolyline(pts, stepMeters);
   if (sampled.length < 2) return null;
 
   const positions: number[] = [];
@@ -74,30 +77,68 @@ function buildDrapedRibbon(
   return geo;
 }
 
-function buildDrapedPolygon(
-  poly: [number, number][],
-  yOffset: number,
+function buildViaductDeck(
+  pts: [number, number][],
+  halfWidth: number,
+  deckOffset: number,
   terrain: TerrainSystem,
-): THREE.BufferGeometry | null {
-  if (poly.length < 3) return null;
-  const shape = new THREE.Shape();
-  shape.moveTo(poly[0][0], -poly[0][1]);
-  for (let i = 1; i < poly.length; i++) {
-    shape.lineTo(poly[i][0], -poly[i][1]);
-  }
-  shape.closePath();
+): { deck: THREE.BufferGeometry; piers: THREE.BufferGeometry[] } | null {
+  if (pts.length < 2) return null;
+  const sampled = resamplePolyline(pts, 4.5);
+  if (sampled.length < 2) return null;
 
-  const geo = new THREE.ShapeGeometry(shape);
-  geo.rotateX(-Math.PI / 2);
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const piers: THREE.BufferGeometry[] = [];
+  let accLen = 0;
+  let nextPierDist = 10;
 
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    pos.setY(i, terrain.getGroundHeight(x, z) + yOffset);
+  for (let i = 0; i < sampled.length; i++) {
+    const [x, z] = sampled[i];
+    if (i > 0) {
+      accLen += Math.hypot(x - sampled[i - 1][0], z - sampled[i - 1][1]);
+    }
+    const prev = sampled[Math.max(0, i - 1)];
+    const next = sampled[Math.min(sampled.length - 1, i + 1)];
+    let dx = next[0] - prev[0];
+    let dz = next[1] - prev[1];
+    const len = Math.hypot(dx, dz) || 1;
+    dx /= len;
+    dz /= len;
+    const nx = -dz;
+    const nz = dx;
+
+    const lx = x + nx * halfWidth;
+    const lz = z + nz * halfWidth;
+    const rx = x - nx * halfWidth;
+    const rz = z - nz * halfWidth;
+
+    const cy = terrain.getGroundHeight(x, z) + deckOffset;
+    positions.push(lx, cy, lz, rx, cy, rz);
+    uvs.push(0, accLen / 6, 1, accLen / 6);
+
+    if (i < sampled.length - 1) {
+      const b = i * 2;
+      indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    }
+
+    if (accLen >= nextPierDist) {
+      nextPierDist += 24;
+      const gY = terrain.getGroundHeight(x, z);
+      const pierH = Math.max(2.5, cy - gY + 3.0);
+      const pierGeo = new THREE.CylinderGeometry(0.65, 0.85, pierH, 8);
+      pierGeo.translate(x, gY + pierH * 0.5 - 2.5, z);
+      piers.push(pierGeo);
+    }
   }
-  geo.computeVertexNormals();
-  return geo;
+
+  const deck = new THREE.BufferGeometry();
+  deck.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  deck.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  deck.setIndex(indices);
+  deck.computeVertexNormals();
+  return { deck, piers };
 }
 
 export class RoadsAndAreasSystem {
@@ -106,50 +147,11 @@ export class RoadsAndAreasSystem {
 
   constructor(
     roads: CampusRoad[],
-    areas: CampusArea[],
+    _areas: CampusArea[],
     terrain: TerrainSystem,
     textures: ProceduralTextures,
   ) {
-    // 1. Campus lawns, forests, plazas, water
-    const areaBuckets: Record<'lawn' | 'forest' | 'plaza' | 'water', THREE.BufferGeometry[]> = {
-      lawn: [],
-      forest: [],
-      plaza: [],
-      water: [],
-    };
-
-    for (const a of areas) {
-      const yOff = a.kind === 'plaza' ? 0.14 : a.kind === 'water' ? 0.16 : 0.08;
-      const geo = buildDrapedPolygon(a.poly, yOff, terrain);
-      if (geo) areaBuckets[a.kind].push(geo);
-    }
-
-    const areaStyles: Record<'lawn' | 'forest' | 'plaza' | 'water', { color: string; polyOffset: number }> = {
-      lawn: { color: '#648f4f', polyOffset: -1 },
-      forest: { color: '#5f6b47', polyOffset: -1 },
-      plaza: { color: '#cab9a2', polyOffset: -2 },
-      water: { color: '#2b7c9c', polyOffset: -3 },
-    };
-
-    for (const kind of Object.keys(areaBuckets) as ('lawn' | 'forest' | 'plaza' | 'water')[]) {
-      const list = areaBuckets[kind];
-      if (!list.length) continue;
-      const merged = mergeGeometries(list, false);
-      for (const g of list) g.dispose();
-      if (!merged) continue;
-      const cfg = areaStyles[kind];
-      const mat = new THREE.MeshLambertMaterial({
-        color: cfg.color,
-        polygonOffset: true,
-        polygonOffsetFactor: cfg.polyOffset,
-        polygonOffsetUnits: cfg.polyOffset,
-      });
-      const mesh = new THREE.Mesh(merged, mat);
-      mesh.receiveShadow = true;
-      this.group.add(mesh);
-    }
-
-    // 2. Roads, Library Walk, footways, cycleways, trolley viaduct
+    // Roads, Library Walk, cycleways, trolley viaduct (areas & minor footways live cleanly on terrain texture!)
     const roadBuckets: Record<RoadKind, THREE.BufferGeometry[]> = {
       road: [],
       pedestrian: [],
@@ -157,24 +159,49 @@ export class RoadsAndAreasSystem {
       cycleway: [],
       trolley: [],
     };
+    const pierGeos: THREE.BufferGeometry[] = [];
 
     const roadSpecs: Record<RoadKind, { hw: number; yOff: number }> = {
-      road: { hw: 3.6, yOff: 0.18 },
-      pedestrian: { hw: 4.5, yOff: 0.24 },
-      footway: { hw: 1.6, yOff: 0.2 },
-      cycleway: { hw: 1.7, yOff: 0.21 },
-      trolley: { hw: 2.8, yOff: 1.2 },
+      road: { hw: 3.8, yOff: 0.16 },
+      pedestrian: { hw: 4.8, yOff: 0.22 },
+      footway: { hw: 1.5, yOff: 0.18 },
+      cycleway: { hw: 1.75, yOff: 0.19 },
+      trolley: { hw: 2.9, yOff: 1.6 },
     };
 
+    // Explicit continuous Library Walk bridge from Geisel Forum South stairs (z=32) to OSM end (z=98)
+    const libraryWalkBridge = buildDrapedRibbon(
+      [
+        [0.4, 34],
+        [1.1, 64],
+        [1.7, 98],
+      ],
+      8.2,
+      0.24,
+      terrain,
+      3.0,
+    );
+    if (libraryWalkBridge) roadBuckets.pedestrian.push(libraryWalkBridge);
+
     for (const r of roads) {
-      if (r.kind === 'trolley' && r.pts.length >= 4) {
-        this.trolleyRoutes.push(r.pts);
+      if (r.kind === 'footway') continue; // Softly baked into high-res terrain ground texture
+
+      if (r.kind === 'trolley') {
+        if (r.pts.length >= 4) this.trolleyRoutes.push(r.pts);
+        const built = buildViaductDeck(r.pts, roadSpecs.trolley.hw, roadSpecs.trolley.yOff, terrain);
+        if (built) {
+          roadBuckets.trolley.push(built.deck);
+          pierGeos.push(...built.piers);
+        }
+        continue;
       }
+
       const spec = roadSpecs[r.kind];
-      // Make Library Walk notably wide and inviting
-      const isLibraryWalk = (r.name || '').toLowerCase().includes('library walk');
-      const hw = isLibraryWalk ? 7.2 : spec.hw;
-      const geo = buildDrapedRibbon(r.pts, hw, spec.yOff, terrain, 4.5);
+      const lname = (r.name || '').toLowerCase();
+      const isLibraryWalk = lname.includes('library walk');
+      const isRidgeWalk = lname.includes('ridge walk');
+      const hw = isLibraryWalk ? 8.2 : isRidgeWalk ? 5.6 : spec.hw;
+      const geo = buildDrapedRibbon(r.pts, hw, spec.yOff, terrain, 3.5);
       if (geo) roadBuckets[r.kind].push(geo);
     }
 
@@ -192,19 +219,19 @@ export class RoadsAndAreasSystem {
         polygonOffsetUnits: -4,
       }),
       footway: new THREE.MeshLambertMaterial({
-        color: '#cec0ad',
+        color: '#cabca7',
         polygonOffset: true,
         polygonOffsetFactor: -3,
         polygonOffsetUnits: -3,
       }),
       cycleway: new THREE.MeshLambertMaterial({
-        color: '#768d80',
+        color: '#6b8577',
         polygonOffset: true,
         polygonOffsetFactor: -3,
         polygonOffsetUnits: -3,
       }),
       trolley: new THREE.MeshLambertMaterial({
-        color: '#8f9396',
+        color: '#93979b',
         polygonOffset: true,
         polygonOffsetFactor: -4,
         polygonOffsetUnits: -4,
@@ -220,6 +247,20 @@ export class RoadsAndAreasSystem {
       const mesh = new THREE.Mesh(merged, roadMats[kind]);
       mesh.receiveShadow = true;
       this.group.add(mesh);
+    }
+
+    if (pierGeos.length) {
+      const mergedPiers = mergeGeometries(pierGeos, false);
+      for (const g of pierGeos) g.dispose();
+      if (mergedPiers) {
+        const pierMesh = new THREE.Mesh(
+          mergedPiers,
+          new THREE.MeshLambertMaterial({ color: '#9c968b' }),
+        );
+        pierMesh.castShadow = true;
+        pierMesh.receiveShadow = true;
+        this.group.add(pierMesh);
+      }
     }
   }
 }

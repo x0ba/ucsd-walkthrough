@@ -11,34 +11,34 @@ interface FlyoverStop {
 
 export class CameraSystem {
   perspective: CameraPerspective = 'third';
-  pitch = 0.22;
-  distance = 8.2;
+  pitch = 0.2;
+  distance = 6.2;
 
-  private smoothPos = new THREE.Vector3(0, 28, 95);
-  private smoothLook = new THREE.Vector3(0, 14, 0);
+  private smoothPos = new THREE.Vector3(36, 22, 92);
+  private smoothLook = new THREE.Vector3(0, 20, 0);
   private flyoverElapsed = 0;
   private lastStopIndex = -1;
 
   private readonly flyoverStops: FlyoverStop[] = [
     {
       label: 'Geisel Library & Library Walk',
-      camPos: new THREE.Vector3(46, 28, 76),
-      lookAt: new THREE.Vector3(0, 14, 0),
+      camPos: new THREE.Vector3(36, 22, 92),
+      lookAt: new THREE.Vector3(0, 20, 0),
     },
     {
-      label: 'Sun God Lawn & Stuart Collection',
-      camPos: new THREE.Vector3(-156, 20, 318),
-      lookAt: new THREE.Vector3(-201, 7, 281),
+      label: 'Sun God Lawn & Muir / Sixth Skyline',
+      camPos: new THREE.Vector3(-158, 24, 318),
+      lookAt: new THREE.Vector3(-201, 19, 281),
     },
     {
       label: 'Fallen Star atop Jacobs Hall',
-      camPos: new THREE.Vector3(172, 42, 6),
-      lookAt: new THREE.Vector3(210, 29, -32),
+      camPos: new THREE.Vector3(168, 40, 12),
+      lookAt: new THREE.Vector3(210, 26, -32),
     },
     {
-      label: 'La Jolla Bluffs & Pacific Horizon',
-      camPos: new THREE.Vector3(-420, 95, 110),
-      lookAt: new THREE.Vector3(-900, 10, 40),
+      label: 'Torrey Pines Bluffs & Pacific Horizon',
+      camPos: new THREE.Vector3(-480, 95, -220),
+      lookAt: new THREE.Vector3(-1150, 18, -600),
     },
   ];
 
@@ -66,8 +66,8 @@ export class CameraSystem {
 
     const cx = player.position.x - fwdX * horiz;
     const cz = player.position.z - fwdZ * horiz;
-    const minGround = terrain.getGroundHeight(cx, cz) + 0.9;
-    const cy = Math.max(minGround, player.position.y + 1.65 + vert);
+    const minGround = terrain.getSurfaceHeight(cx, cz) + 0.9;
+    const cy = Math.max(minGround, player.position.y + 1.6 + vert);
     return new THREE.Vector3(cx, cy, cz);
   }
 
@@ -141,7 +141,7 @@ export class CameraSystem {
     const desiredPos = this.computeThirdPersonPos(player, terrain);
     const desiredLook = new THREE.Vector3(
       player.position.x,
-      player.position.y + 1.55,
+      player.position.y + 1.5,
       player.position.z,
     );
 

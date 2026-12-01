@@ -1,4 +1,5 @@
 import type { CampusData, CampusZone } from '../world/types';
+import type { RemotePlayerSnapshot } from '../multiplayer/types';
 import type { StuartHuntSystem } from './stuartHunt';
 
 export class MinimapRenderer {
@@ -111,6 +112,7 @@ export class MinimapRenderer {
     pz: number,
     yaw: number,
     stuart: StuartHuntSystem,
+    remotePlayers: RemotePlayerSnapshot[] = [],
   ): void {
     const ctx = canvas.getContext('2d')!;
     const w = canvas.width;
@@ -143,6 +145,23 @@ export class MinimapRenderer {
       ctx.fill();
     }
 
+    // Draw online friends on corner minimap
+    for (const rp of remotePlayers) {
+      const dx = (rp.x - px) / viewSpan;
+      const dz = (rp.z - pz) / viewSpan;
+      const sx = w * 0.5 + dx * w;
+      const sy = h * 0.5 + dz * h;
+      if (sx < 6 || sx > w - 6 || sy < 6 || sy > h - 6) continue;
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#00c6d7';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+
     // Player heading chevron at center
     ctx.save();
     ctx.translate(w * 0.5, h * 0.5);
@@ -168,6 +187,7 @@ export class MinimapRenderer {
     yaw: number,
     zones: CampusZone[],
     stuart: StuartHuntSystem,
+    remotePlayers: RemotePlayerSnapshot[] = [],
   ): void {
     const ctx = canvas.getContext('2d')!;
     const w = canvas.width;
@@ -197,6 +217,26 @@ export class MinimapRenderer {
       ctx.fillRect(zx - tw * 0.5, zy - 10, tw, 18);
       ctx.fillStyle = '#eef4fa';
       ctx.fillText(z.name, zx, zy + 3);
+    }
+
+    // Remote friends
+    ctx.font = '600 11px Inter, sans-serif';
+    for (const rp of remotePlayers) {
+      const [rx, ry] = this.worldToPx(rp.x, rp.z, w, h);
+      ctx.beginPath();
+      ctx.arc(rx, ry, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#00c6d7';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      const label = rp.name.slice(0, 14);
+      const tw = ctx.measureText(label).width + 10;
+      ctx.fillStyle = 'rgba(0, 98, 155, 0.88)';
+      ctx.fillRect(rx - tw * 0.5, ry - 23, tw, 15);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, rx, ry - 12);
     }
 
     // Player chevron
