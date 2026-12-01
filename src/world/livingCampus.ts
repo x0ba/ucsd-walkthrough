@@ -3,10 +3,10 @@ import type { TerrainSystem } from './terrain';
 
 interface Walker {
   group: THREE.Group;
-  legL: THREE.Mesh;
-  legR: THREE.Mesh;
-  armL: THREE.Mesh;
-  armR: THREE.Mesh;
+  legL: THREE.Object3D;
+  legR: THREE.Object3D;
+  armL: THREE.Object3D;
+  armR: THREE.Object3D;
   a: THREE.Vector2;
   b: THREE.Vector2;
   t: number;
@@ -62,8 +62,8 @@ export class LivingCampusSystem {
 
   private buildWalkers(terrain: TerrainSystem): void {
     const routes: [number, number, number, number][] = [
-      [-3, 46, -3, 180],
-      [4, 48, 4, 210],
+      [-3, 56, -3, 185],
+      [4.5, 58, 4.5, 215],
       [-2, 185, 22, 165],
       [18, 160, 58, 145],
       [-24, 20, 24, 20],
@@ -76,37 +76,69 @@ export class LivingCampusSystem {
       [10, 240, 12, 360],
     ];
 
-    const shirtColors = ['#00629b', '#182b49', '#ffcd00', '#3d7a74', '#b5493a', '#4a5568', '#7c5cbf'];
-    const legGeo = new THREE.BoxGeometry(0.16, 0.56, 0.18);
-    const armGeo = new THREE.BoxGeometry(0.14, 0.52, 0.14);
-    const torsoGeo = new THREE.BoxGeometry(0.44, 0.58, 0.24);
-    const headGeo = new THREE.SphereGeometry(0.18, 8, 8);
-    const skinMat = new THREE.MeshLambertMaterial({ color: '#d7a584' });
+    const shirtColors = ['#00629b', '#1e3557', '#e5b822', '#3c857d', '#c25440', '#546175', '#765ab3', '#dfe4ea'];
+    const skinColors = ['#f0c7ab', '#d7a482', '#b67d57', '#8b583a', '#613c28'];
+    const hairColors = ['#261d19', '#4a3120', '#9e7442', '#17171c'];
+    const legGeo = new THREE.CapsuleGeometry(0.07, 0.42, 5, 8);
+    const armGeo = new THREE.CapsuleGeometry(0.056, 0.32, 5, 8);
+    const torsoGeo = new THREE.CapsuleGeometry(0.19, 0.32, 6, 10);
+    const headGeo = new THREE.SphereGeometry(0.175, 10, 10);
+    const hairGeo = new THREE.SphereGeometry(0.185, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    const packGeo = new THREE.CapsuleGeometry(0.13, 0.18, 5, 8);
 
     for (let i = 0; i < 24; i++) {
       const r = routes[i % routes.length];
       const g = new THREE.Group();
-      const shirt = new THREE.MeshLambertMaterial({ color: shirtColors[i % shirtColors.length] });
-      const pants = new THREE.MeshLambertMaterial({ color: i % 3 === 0 ? '#2b3648' : '#3a3d42' });
+      const shirt = new THREE.MeshStandardMaterial({ color: shirtColors[i % shirtColors.length], roughness: 0.8 });
+      const pants = new THREE.MeshStandardMaterial({ color: i % 3 === 0 ? '#2b384d' : '#3a4048', roughness: 0.88 });
+      const skin = new THREE.MeshStandardMaterial({ color: skinColors[i % skinColors.length], roughness: 0.75 });
+      const hair = new THREE.MeshStandardMaterial({ color: hairColors[i % hairColors.length], roughness: 0.8 });
+      const packMat = new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? '#1b2d4a' : '#3d4552', roughness: 0.82 });
 
       const torso = new THREE.Mesh(torsoGeo, shirt);
-      torso.position.y = 0.92;
+      torso.scale.set(1.05, 1, 0.72);
+      torso.position.y = 1.02;
       torso.castShadow = true;
 
-      const head = new THREE.Mesh(headGeo, skinMat);
-      head.position.y = 1.42;
+      const pack = new THREE.Mesh(packGeo, packMat);
+      pack.scale.set(1.1, 1, 0.6);
+      pack.position.set(0, 1.04, -0.16);
 
-      const legL = new THREE.Mesh(legGeo, pants);
-      legL.position.set(-0.11, 0.32, 0);
-      const legR = new THREE.Mesh(legGeo, pants);
-      legR.position.set(0.11, 0.32, 0);
+      const head = new THREE.Mesh(headGeo, skin);
+      head.position.y = 1.48;
+      head.castShadow = true;
 
-      const armL = new THREE.Mesh(armGeo, shirt);
-      armL.position.set(-0.3, 0.9, 0);
-      const armR = new THREE.Mesh(armGeo, shirt);
-      armR.position.set(0.3, 0.9, 0);
+      const hairCap = new THREE.Mesh(hairGeo, hair);
+      hairCap.position.set(0, 1.505, -0.02);
+      hairCap.rotation.x = 0.2;
 
-      g.add(torso, head, legL, legR, armL, armR);
+      const legL = new THREE.Group();
+      legL.position.set(-0.1, 0.76, 0);
+      const legLMesh = new THREE.Mesh(legGeo, pants);
+      legLMesh.position.y = -0.34;
+      legLMesh.castShadow = true;
+      legL.add(legLMesh);
+
+      const legR = new THREE.Group();
+      legR.position.set(0.1, 0.76, 0);
+      const legRMesh = new THREE.Mesh(legGeo, pants);
+      legRMesh.position.y = -0.34;
+      legRMesh.castShadow = true;
+      legR.add(legRMesh);
+
+      const armL = new THREE.Group();
+      armL.position.set(-0.24, 1.2, 0);
+      const armLMesh = new THREE.Mesh(armGeo, shirt);
+      armLMesh.position.y = -0.22;
+      armL.add(armLMesh);
+
+      const armR = new THREE.Group();
+      armR.position.set(0.24, 1.2, 0);
+      const armRMesh = new THREE.Mesh(armGeo, shirt);
+      armRMesh.position.y = -0.22;
+      armR.add(armRMesh);
+
+      g.add(torso, pack, head, hairCap, legL, legR, armL, armR);
       this.group.add(g);
 
       const t = (i * 0.37) % 1;
@@ -142,25 +174,26 @@ export class LivingCampusSystem {
       [-85, 340],
     ];
 
-    const furMat = new THREE.MeshLambertMaterial({ color: '#6b6f75' });
-    const maskMat = new THREE.MeshLambertMaterial({ color: '#1c1e22' });
-    const paleMat = new THREE.MeshLambertMaterial({ color: '#c4c7cc' });
+    const furMat = new THREE.MeshStandardMaterial({ color: '#757a82', roughness: 0.9 });
+    const maskMat = new THREE.MeshStandardMaterial({ color: '#202329', roughness: 0.85 });
+    const paleMat = new THREE.MeshStandardMaterial({ color: '#cfd3d9', roughness: 0.88 });
 
     spots.forEach(([sx, sz], i) => {
       const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.48), furMat);
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.24, 6, 10), furMat);
+      body.rotation.x = Math.PI / 2;
       body.position.y = 0.2;
       body.castShadow = true;
 
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.24), paleMat);
-      head.position.set(0, 0.26, 0.28);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), paleMat);
+      head.position.set(0, 0.26, 0.26);
 
-      const mask = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.08, 0.08), maskMat);
-      mask.position.set(0, 0.27, 0.37);
+      const mask = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.08), maskMat);
+      mask.position.set(0, 0.27, 0.34);
 
-      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.38, 6), maskMat);
-      tail.rotation.x = -0.9;
-      tail.position.set(0, 0.26, -0.32);
+      const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.28, 5, 8), maskMat);
+      tail.rotation.x = -0.95;
+      tail.position.set(0, 0.25, -0.32);
 
       g.add(body, head, mask, tail);
       g.position.set(sx, terrain.getSurfaceHeight(sx, sz), sz);
@@ -177,9 +210,10 @@ export class LivingCampusSystem {
   }
 
   private buildGulls(): void {
-    const whiteMat = new THREE.MeshLambertMaterial({ color: '#f7f8fa' });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: '#f9fafc', roughness: 0.7 });
     const wingGeo = new THREE.BoxGeometry(0.95, 0.04, 0.28);
-    const bodyGeo = new THREE.BoxGeometry(0.22, 0.16, 0.58);
+    const bodyGeo = new THREE.CapsuleGeometry(0.09, 0.36, 4, 8);
+    bodyGeo.rotateX(Math.PI / 2);
 
     for (let i = 0; i < 10; i++) {
       const g = new THREE.Group();
@@ -206,20 +240,19 @@ export class LivingCampusSystem {
   }
 
   private buildTorreyGliders(): void {
-    // Iconic Torrey Pines Gliderport paragliders soaring along the NW coastal bluffs
     const colors = ['#ffcd00', '#00629b', '#e6513a', '#2aa89c', '#f3722c'];
-    const harnessMat = new THREE.MeshLambertMaterial({ color: '#1e2630' });
+    const harnessMat = new THREE.MeshStandardMaterial({ color: '#1e2630', roughness: 0.8 });
 
     for (let i = 0; i < 5; i++) {
       const g = new THREE.Group();
       const canopy = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.8, 3.8, 1.8, 10, 1, true, -Math.PI * 0.35, Math.PI * 0.7),
-        new THREE.MeshLambertMaterial({ color: colors[i], side: THREE.DoubleSide }),
+        new THREE.CylinderGeometry(3.8, 3.8, 1.8, 12, 1, true, -Math.PI * 0.35, Math.PI * 0.7),
+        new THREE.MeshStandardMaterial({ color: colors[i], side: THREE.DoubleSide, roughness: 0.6 }),
       );
       canopy.rotation.z = Math.PI / 2;
       canopy.position.y = 3.2;
 
-      const pilot = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.85, 0.4), harnessMat);
+      const pilot = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.45, 5, 8), harnessMat);
       pilot.position.y = 0.2;
 
       g.add(canopy, pilot);

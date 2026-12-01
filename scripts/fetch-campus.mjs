@@ -703,15 +703,19 @@ async function main() {
   const outDir = path.resolve(process.cwd(), 'public/data');
   fs.mkdirSync(outDir, { recursive: true });
 
-  const terrain = await buildTerrain();
-  fs.writeFileSync(path.join(outDir, 'terrain.json'), JSON.stringify(terrain));
+  const terrainPath = path.join(outDir, 'terrain.json');
+  // Keep the checked-in USGS 3DEP grid when refreshing OpenStreetMap features.
+  // Terrarium is available as a fallback when bootstrapping without the grid.
+  if (!fs.existsSync(terrainPath)) {
+    const terrain = await buildTerrain();
+    fs.writeFileSync(terrainPath, JSON.stringify(terrain));
+  }
 
   const campus = await fetchOsmCampus();
   fs.writeFileSync(path.join(outDir, 'campus.json'), JSON.stringify(campus));
 
-  const tSize = (fs.statSync(path.join(outDir, 'terrain.json')).size / 1024).toFixed(1);
   const cSize = (fs.statSync(path.join(outDir, 'campus.json')).size / 1024).toFixed(1);
-  console.log(`\nSaved public/data/terrain.json (${tSize} KB) and public/data/campus.json (${cSize} KB)`);
+  console.log(`\nSaved public/data/campus.json (${cSize} KB)`);
   console.log(
     `Summary: ${campus.buildings.length} buildings, ${campus.roads.length} roads/paths, ${campus.areas.length} areas, ${campus.trees.length} trees`,
   );

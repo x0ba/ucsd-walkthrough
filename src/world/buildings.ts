@@ -14,14 +14,25 @@ interface ColliderBox {
 }
 
 const STYLE_ROOF_COLORS: Record<BuildingStyle, string> = {
-  brutalist: '#9b958b',
-  sandstone: '#c9b8a1',
-  terracotta: '#b88c70',
-  modern: '#505e6d',
-  athletic: '#8e99a3',
-  residential: '#beb09d',
-  parking: '#838079',
-  research: '#a9aeb3',
+  brutalist: '#bdb6a9',
+  sandstone: '#d7cab7',
+  terracotta: '#c79779',
+  modern: '#c5ccd4',
+  athletic: '#b6c0c9',
+  residential: '#d6cab9',
+  parking: '#b9b4aa',
+  research: '#c4cbd1',
+};
+
+const STYLE_COPING_COLORS: Record<BuildingStyle, string> = {
+  brutalist: '#ddd6c9',
+  sandstone: '#eae1d2',
+  terracotta: '#eadcc8',
+  modern: '#e4e8ec',
+  athletic: '#d9dfe5',
+  residential: '#ebe3d6',
+  parking: '#d6d1c7',
+  research: '#dde2e7',
 };
 
 function applyUcsdBuildingOverrides(raw: CampusBuilding): CampusBuilding {
@@ -37,7 +48,9 @@ function applyUcsdBuildingOverrides(raw: CampusBuilding): CampusBuilding {
     b.height = 28;
     b.style = 'brutalist';
   } else if (name.includes('peterson hall')) {
-    b.height = 11.5;
+    b.height = 12;
+    b.style = 'brutalist';
+  } else if (name.includes('solis hall') || name.includes('mandeville') || name.includes('galbraith')) {
     b.style = 'brutalist';
   } else if (name === 'catalyst' || name === 'tapestry' || name === 'kaleidoscope') {
     b.height = 30;
@@ -48,15 +61,17 @@ function applyUcsdBuildingOverrides(raw: CampusBuilding): CampusBuilding {
     name === 'sankofa' ||
     name === 'pulse' ||
     name === 'azad' ||
-    name === 'coalition'
+    name === 'coalition' ||
+    name.includes('ridge walk north') ||
+    name.includes('pepper canyon')
   ) {
     b.style = 'modern';
-  } else if (name.includes('atkinson hall')) {
-    b.height = 24;
+  } else if (name.includes('atkinson hall') || name.includes('franklin antonio')) {
+    b.height = Math.max(b.height, 24);
     b.style = 'modern';
-  } else if (name.includes('bioengineering')) {
-    b.height = 21;
-    b.style = 'modern';
+  } else if (name.includes('bioengineering') || name.includes('tata hall')) {
+    b.height = Math.max(b.height, 21);
+    b.style = 'research';
   } else if (name === 'price center') {
     b.style = 'terracotta';
   } else if (name.includes('computer science')) {
@@ -75,9 +90,12 @@ function applyUcsdBuildingOverrides(raw: CampusBuilding): CampusBuilding {
     name.includes('supercomputer') ||
     name.includes('clinical research') ||
     name.includes('natural science') ||
-    name.includes('biomed')
+    name.includes('biomed') ||
+    name.includes('jacobs hall')
   ) {
     b.style = 'research';
+  } else if (name.includes('faculty club') || name.includes('chancellor')) {
+    b.style = 'sandstone';
   }
 
   return b;
@@ -107,6 +125,44 @@ function appendBoxColored(
   box.dispose();
 }
 
+function appendParapetCoping(
+  poly: [number, number][],
+  topY: number,
+  lipHeight: number,
+  lipOutset: number,
+  color: THREE.Color,
+  positions: number[],
+  normals: number[],
+  colors: number[],
+): void {
+  // Perimeter roof cornice band around building silhouette so rooftops look architectural, not paper-thin
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, z0] = poly[i];
+    const [x1, z1] = poly[(i + 1) % poly.length];
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dz);
+    if (len < 1.2) continue;
+
+    const mx = (x0 + x1) * 0.5;
+    const mz = (z0 + z1) * 0.5;
+    const angle = Math.atan2(dx, dz);
+
+    const beam = new THREE.BoxGeometry(lipOutset, lipHeight, len + lipOutset * 0.5).toNonIndexed();
+    beam.rotateY(angle);
+    beam.translate(mx, topY + lipHeight * 0.35, mz);
+
+    const p = beam.attributes.position;
+    const n = beam.attributes.normal;
+    for (let k = 0; k < p.count; k++) {
+      positions.push(p.getX(k), p.getY(k), p.getZ(k));
+      normals.push(n.getX(k), n.getY(k), n.getZ(k));
+      colors.push(color.r, color.g, color.b);
+    }
+    beam.dispose();
+  }
+}
+
 export class BuildingSystem {
   readonly group = new THREE.Group();
   readonly materials: THREE.MeshStandardMaterial[] = [];
@@ -134,8 +190,11 @@ export class BuildingSystem {
     const roofNormals: number[] = [];
     const roofColors: number[] = [];
     const solarGeos: THREE.BufferGeometry[] = [];
+    const solarFrameGeos: THREE.BufferGeometry[] = [];
 
+    let bIdx = 0;
     for (const rawB of buildings) {
+      bIdx++;
       const b = applyUcsdBuildingOverrides(rawB);
       if (b.poly.length < 3) continue;
 
@@ -190,17 +249,29 @@ export class BuildingSystem {
       });
       ext.rotateX(-Math.PI / 2);
       ext.translate(0, baseY, 0);
+      ext.computeVertexNormals();
 
-      const nonIdx = ext.toNonIndexed();
-      nonIdx.computeVertexNormals();
-      const pos = nonIdx.attributes.position;
-      const norm = nonIdx.attributes.normal;
+      const pos = ext.attributes.position;
+      const norm = ext.attributes.normal;
 
       const wallPositions: number[] = [];
       const wallNormals: number[] = [];
       const wallUvs: number[] = [];
+      const wallColors: number[] = [];
 
-      const roofCol = new THREE.Color(STYLE_ROOF_COLORS[b.style]);
+      // Deterministic gentle per-building tonal warmth so campus looks rich & organic, never cloned
+      const hash = ((bIdx * 2654435761) >>> 0) / 4294967296;
+      const toneShift = 0.93 + hash * 0.13;
+      const warmShift = (hash - 0.5) * 0.04;
+      const baseTintR = Math.min(1.06, toneShift + warmShift);
+      const baseTintG = Math.min(1.05, toneShift);
+      const baseTintB = Math.min(1.05, toneShift - warmShift * 0.8);
+
+      const roofCol = new THREE.Color(STYLE_ROOF_COLORS[b.style]).multiplyScalar(0.94 + hash * 0.1);
+      const copingCol = new THREE.Color(STYLE_COPING_COLORS[b.style]).multiplyScalar(0.96 + hash * 0.07);
+
+      const uScale = b.style === 'modern' || b.style === 'research' ? 18.0 : 16.0;
+      const vScale = b.style === 'athletic' ? 13.5 : 15.2;
 
       for (let i = 0; i < pos.count; i += 3) {
         const ny = norm.getY(i);
@@ -212,7 +283,6 @@ export class BuildingSystem {
             roofColors.push(roofCol.r, roofCol.g, roofCol.b);
           }
         } else if (ny > -0.7) {
-          // Tangent-aligned UVs along face direction (-nz, nx) eliminate texture smearing on any wall angle
           const nx = norm.getX(i);
           const nz = norm.getZ(i);
           const horiz = Math.hypot(nx, nz) || 1;
@@ -226,35 +296,55 @@ export class BuildingSystem {
             const pz = pos.getZ(idx);
             wallPositions.push(px, py, pz);
             wallNormals.push(nx, ny, nz);
-            const uCoord = (px * tx + pz * tz) / 14.0;
-            const vCoord = (py - maxGround) / 14.4;
+
+            const uCoord = (px * tx + pz * tz) / uScale;
+            const vCoord = (py - maxGround) / vScale;
             wallUvs.push(uCoord, vCoord);
+
+            // Grounded vertical contact AO: slightly shaded at the base, crisp sunlit crown at top
+            const relH = THREE.MathUtils.clamp((py - minGround) / Math.max(4, b.height), 0, 1);
+            const ao = 0.79 + 0.21 * Math.pow(relH, 0.55);
+            wallColors.push(baseTintR * ao, baseTintG * ao, baseTintB * ao);
           }
         }
       }
 
       ext.dispose();
-      nonIdx.dispose();
 
       if (wallPositions.length) {
         const wg = new THREE.BufferGeometry();
         wg.setAttribute('position', new THREE.Float32BufferAttribute(wallPositions, 3));
         wg.setAttribute('normal', new THREE.Float32BufferAttribute(wallNormals, 3));
         wg.setAttribute('uv', new THREE.Float32BufferAttribute(wallUvs, 2));
+        wg.setAttribute('color', new THREE.Float32BufferAttribute(wallColors, 3));
         wallBuckets[b.style].push(wg);
       }
 
-      // Rooftop mechanical penthouses on larger buildings for realistic UCSD skyline silhouettes
+      // Crisp architectural rooftop parapet cornice rim on every notable building
       const bw = maxX - minX;
       const bd = maxZ - minZ;
       const cx = sumX / b.poly.length;
       const cz = sumZ / b.poly.length;
 
-      if (bw * bd > 680 && b.style !== 'parking' && pointInPoly(cx, cz, b.poly)) {
+      if (bw * bd > 110 && b.poly.length <= 28) {
+        appendParapetCoping(
+          b.poly,
+          topY,
+          b.height > 18 ? 0.85 : 0.55,
+          0.65,
+          copingCol,
+          roofPositions,
+          roofNormals,
+          roofColors,
+        );
+      }
+
+      // Rooftop mechanical penthouses & HVAC details on larger campus halls
+      if (bw * bd > 580 && b.style !== 'parking' && pointInPoly(cx, cz, b.poly)) {
         const pw = Math.min(18, bw * 0.28);
         const pd = Math.min(18, bd * 0.28);
         const ph = b.height > 20 ? 3.2 : 2.1;
-        const pentCol = roofCol.clone().multiplyScalar(0.84);
+        const pentCol = roofCol.clone().multiplyScalar(0.88);
         appendBoxColored(
           cx,
           topY + ph * 0.5,
@@ -267,6 +357,21 @@ export class BuildingSystem {
           roofNormals,
           roofColors,
         );
+        // Secondary smaller HVAC unit beside penthouse
+        if (bw > 24 && bd > 24) {
+          appendBoxColored(
+            cx + pw * 0.45,
+            topY + 0.75,
+            cz - pd * 0.35,
+            3.6,
+            1.5,
+            2.6,
+            copingCol.clone().multiplyScalar(0.82),
+            roofPositions,
+            roofNormals,
+            roofColors,
+          );
+        }
       }
 
       // Iconic UCSD Solar PV Canopy arrays on top of parking structures
@@ -275,16 +380,20 @@ export class BuildingSystem {
         for (let sx = minX + 10; sx <= maxX - 10; sx += step) {
           for (let sz = minZ + 10; sz <= maxZ - 10; sz += step) {
             if (!pointInPoly(sx, sz, b.poly)) continue;
-            const panel = new THREE.BoxGeometry(9.5, 0.28, 9.5);
+            const panel = new THREE.BoxGeometry(9.8, 0.22, 9.8);
             panel.rotateX(0.14);
-            panel.translate(sx, topY + 2.4, sz);
+            panel.translate(sx, topY + 2.8, sz);
             solarGeos.push(panel);
+
+            const post = new THREE.CylinderGeometry(0.18, 0.22, 2.8, 6);
+            post.translate(sx, topY + 1.4, sz);
+            solarFrameGeos.push(post);
           }
         }
       }
     }
 
-    // Merge wall geometries per style (8 draw calls total for all 670+ buildings)
+    // Merge wall geometries per style (8 draw calls total for all 670+ buildings!)
     for (const style of Object.keys(wallBuckets) as BuildingStyle[]) {
       const list = wallBuckets[style];
       if (!list.length) continue;
@@ -295,11 +404,15 @@ export class BuildingSystem {
       const tex = textures.facades[style];
       const mat = new THREE.MeshStandardMaterial({
         map: tex.map,
+        bumpMap: tex.bumpMap,
+        bumpScale: style === 'brutalist' ? 0.14 : 0.08,
+        roughnessMap: tex.roughnessMap,
         emissiveMap: tex.emissiveMap,
-        emissive: new THREE.Color('#ffd391'),
+        emissive: new THREE.Color('#ffd699'),
         emissiveIntensity: 0.0,
-        roughness: style === 'modern' ? 0.34 : style === 'research' ? 0.55 : 0.85,
-        metalness: style === 'modern' ? 0.28 : style === 'research' ? 0.14 : 0.04,
+        vertexColors: true,
+        roughness: style === 'modern' ? 0.52 : style === 'research' ? 0.62 : 0.88,
+        metalness: style === 'modern' ? 0.22 : style === 'research' ? 0.14 : 0.04,
       });
       this.materials.push(mat);
 
@@ -309,33 +422,51 @@ export class BuildingSystem {
       this.group.add(mesh);
     }
 
-    // Single draw call for all rooftops + mechanical penthouses
+    // Single draw call for all rooftops, parapet copings, and mechanical penthouses
     if (roofPositions.length) {
       const roofGeo = new THREE.BufferGeometry();
       roofGeo.setAttribute('position', new THREE.Float32BufferAttribute(roofPositions, 3));
       roofGeo.setAttribute('normal', new THREE.Float32BufferAttribute(roofNormals, 3));
       roofGeo.setAttribute('color', new THREE.Float32BufferAttribute(roofColors, 3));
-      const roofMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+      const roofMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.9,
+        metalness: 0.02,
+      });
       const roofMesh = new THREE.Mesh(roofGeo, roofMat);
       roofMesh.castShadow = true;
       roofMesh.receiveShadow = true;
       this.group.add(roofMesh);
     }
 
-    // Single draw call for parking structure solar PV canopies
+    // Single draw call for parking structure solar PV canopies + steel supports
     if (solarGeos.length) {
       const mergedSolar = mergeGeometries(solarGeos, false);
       for (const g of solarGeos) g.dispose();
       if (mergedSolar) {
         const solarMat = new THREE.MeshStandardMaterial({
-          color: '#1b3554',
-          roughness: 0.24,
-          metalness: 0.52,
+          color: '#1f3f66',
+          roughness: 0.2,
+          metalness: 0.58,
         });
         const solarMesh = new THREE.Mesh(mergedSolar, solarMat);
         solarMesh.castShadow = true;
         solarMesh.receiveShadow = true;
         this.group.add(solarMesh);
+      }
+    }
+    if (solarFrameGeos.length) {
+      const mergedFrames = mergeGeometries(solarFrameGeos, false);
+      for (const g of solarFrameGeos) g.dispose();
+      if (mergedFrames) {
+        const frameMat = new THREE.MeshStandardMaterial({
+          color: '#8f969e',
+          roughness: 0.5,
+          metalness: 0.45,
+        });
+        const frameMesh = new THREE.Mesh(mergedFrames, frameMat);
+        frameMesh.castShadow = true;
+        this.group.add(frameMesh);
       }
     }
   }

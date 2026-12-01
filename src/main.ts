@@ -57,7 +57,7 @@ async function boot(): Promise<void> {
     loadJson<CampusData>('./data/campus.json'),
   ]);
 
-  setProgress(0.45, 'Constructing 1:1 UCSD terrain & campus geometry');
+  setProgress(0.45, 'Constructing UC San Diego campus and coastline');
 
   const canvas = document.getElementById('campus-canvas') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({
@@ -70,14 +70,14 @@ async function boot(): Promise<void> {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.08;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(
-    54,
+    52,
     window.innerWidth / window.innerHeight,
     0.25,
-    6500,
+    6800,
   );
 
   const terrain = new TerrainSystem(terrainData);
@@ -96,10 +96,10 @@ async function boot(): Promise<void> {
   );
   scene.add(roadsAndAreas.group);
 
-  const trees = new TreeSystem(campusData.trees, terrain, campusData.landmarks.sunGod);
+  const trees = new TreeSystem(campusData.trees, terrain, campusData.landmarks.sunGod, textures);
   scene.add(trees.group);
 
-  setProgress(0.75, 'Sculpting Geisel Library & Stuart Collection');
+  setProgress(0.78, 'Sculpting Geisel Library & Stuart Collection');
 
   const landmarks = new LandmarksSystem(
     campusData,
@@ -113,8 +113,8 @@ async function boot(): Promise<void> {
   const living = new LivingCampusSystem(terrain);
   scene.add(living.group);
 
-  const atmosphere = new AtmosphereSystem(scene);
-  atmosphere.applyPreset('golden', terrain, buildings, landmarks);
+  const atmosphere = new AtmosphereSystem(scene, renderer, camera);
+  atmosphere.applyPreset('noon', terrain, buildings, landmarks);
 
   const character = new TritonCharacter();
   scene.add(character.group);
@@ -133,7 +133,7 @@ async function boot(): Promise<void> {
   const sound = new CampusSoundscape();
 
   let appState: 'title' | 'customizer' | 'playing' = 'title';
-  let customizerYaw = 0.25;
+  let customizerYaw = 0.18;
 
   const TIME_LABELS: Record<TimePreset, string> = {
     golden: 'Golden hour',
@@ -178,13 +178,18 @@ async function boot(): Promise<void> {
     },
     onOpenCustomizer: () => {
       appState = 'customizer';
-      player.teleport(2, 48, 0, terrain);
+      customizerYaw = 0.18;
+      // Stand on Library Walk facing south so the character faces camera with Geisel Library rising behind them
+      player.teleport(0, 68, Math.PI, terrain);
       character.group.visible = true;
       cameraSys.snapToCustomizer(player, customizerYaw);
     },
     onCloseCustomizer: () => {
       appState = 'playing';
+      player.teleport(-2.2, 108, 0, terrain);
       cameraSys.snapToGame(player, terrain);
+      const entered = areaTracker.update(-2.2, 108);
+      if (entered) hud.showAreaBanner(entered);
     },
     onAvatarChange: (cfg) => {
       character.applyConfig(cfg);
@@ -315,7 +320,7 @@ async function boot(): Promise<void> {
     { passive: true },
   );
 
-  // Keyboard bindings (guarded when typing in name/room/chat inputs)
+  // Keyboard bindings
   window.addEventListener('keydown', (e) => {
     if (isTypingInInput()) {
       player.clearKeys();
@@ -356,12 +361,13 @@ async function boot(): Promise<void> {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    atmosphere.resize(window.innerWidth, window.innerHeight);
   });
 
   // Render first frame before lifting curtain
-  cameraSys.updateTitleFlyover(0.016, camera, (label) => hud.setFlyoverLabel(label));
+  cameraSys.updateTitleFlyover(0.016, camera, (label, sub) => hud.setFlyoverLabel(label, sub));
   atmosphere.update(player.position, 0, terrain, landmarks);
-  renderer.render(scene, camera);
+  atmosphere.render(scene, camera);
 
   setProgress(1, 'Ready');
   requestAnimationFrame(() => {
@@ -369,12 +375,17 @@ async function boot(): Promise<void> {
     setTimeout(() => bootCurtain.remove(), 900);
   });
 
-  // Expose lightweight debug hook for verification
+  // Expose debug hook for testing & verification
   (window as unknown as Record<string, unknown>).__ucsd = {
     player,
+    terrain,
     mpClient,
     remotePlayers,
     setPreset,
+    teleport: (x: number, z: number, yaw = 0) => {
+      player.teleport(x, z, yaw, terrain);
+      cameraSys.snapToGame(player, terrain);
+    },
     enterGame: () => {
       appState = 'playing';
       hud.enterGame();
@@ -393,7 +404,7 @@ async function boot(): Promise<void> {
 
     if (appState === 'title') {
       character.group.position.copy(player.position);
-      cameraSys.updateTitleFlyover(dt, camera, (label) => hud.setFlyoverLabel(label));
+      cameraSys.updateTitleFlyover(dt, camera, (label, sub) => hud.setFlyoverLabel(label, sub));
     } else if (appState === 'customizer') {
       player.update(dt, false, terrain, buildings, character);
       cameraSys.updateCustomizer(dt, camera, player, customizerYaw);
@@ -434,10 +445,12 @@ async function boot(): Promise<void> {
       );
     }
 
+    trees.update(elapsed);
+    roadsAndAreas.update(elapsed);
     remotePlayers.update(dt, camera.position);
     living.update(dt, elapsed, player.position, terrain);
     atmosphere.update(player.position, elapsed, terrain, landmarks);
-    renderer.render(scene, camera);
+    atmosphere.render(scene, camera);
   };
 
   requestAnimationFrame(animate);

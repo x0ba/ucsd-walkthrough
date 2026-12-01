@@ -5,57 +5,73 @@ import type { PlayerController } from './controller';
 
 interface FlyoverStop {
   label: string;
+  subtitle: string;
   camPos: THREE.Vector3;
   lookAt: THREE.Vector3;
 }
 
 export class CameraSystem {
   perspective: CameraPerspective = 'third';
-  pitch = 0.2;
-  distance = 6.2;
+  pitch = 0.04;
+  distance = 6.0;
 
-  private smoothPos = new THREE.Vector3(36, 22, 92);
-  private smoothLook = new THREE.Vector3(0, 20, 0);
+  private smoothPos = new THREE.Vector3(24, 26, 98);
+  private smoothLook = new THREE.Vector3(0, 18, 0);
   private flyoverElapsed = 0;
   private lastStopIndex = -1;
 
   private readonly flyoverStops: FlyoverStop[] = [
     {
-      label: 'Geisel Library & Library Walk',
-      camPos: new THREE.Vector3(36, 22, 92),
-      lookAt: new THREE.Vector3(0, 20, 0),
+      label: 'Geisel Library',
+      subtitle: 'William Pereira, 1970',
+      camPos: new THREE.Vector3(24, 26, 98),
+      lookAt: new THREE.Vector3(0, 18, 0),
     },
     {
-      label: 'Sun God Lawn & Muir / Sixth Skyline',
-      camPos: new THREE.Vector3(-158, 24, 318),
-      lookAt: new THREE.Vector3(-201, 19, 281),
+      label: 'Sun God Lawn',
+      subtitle: 'Niki de Saint Phalle, 1983',
+      camPos: new THREE.Vector3(-162, 24, 316),
+      lookAt: new THREE.Vector3(-201, 17, 281),
     },
     {
-      label: 'Fallen Star atop Jacobs Hall',
-      camPos: new THREE.Vector3(168, 40, 12),
-      lookAt: new THREE.Vector3(210, 26, -32),
+      label: 'Fallen Star',
+      subtitle: 'Do Ho Suh atop Jacobs Hall',
+      camPos: new THREE.Vector3(164, 42, 16),
+      lookAt: new THREE.Vector3(210, 27, -32),
     },
     {
-      label: 'Torrey Pines Bluffs & Pacific Horizon',
-      camPos: new THREE.Vector3(-480, 95, -220),
-      lookAt: new THREE.Vector3(-1150, 18, -600),
+      label: 'Price Center Plaza',
+      subtitle: 'Library Walk & Student Union',
+      camPos: new THREE.Vector3(-14, 24, 215),
+      lookAt: new THREE.Vector3(46, 10, 155),
+    },
+    {
+      label: 'Torrey Pines Bluffs',
+      subtitle: 'La Jolla Pacific Horizon',
+      camPos: new THREE.Vector3(-460, 92, -210),
+      lookAt: new THREE.Vector3(-1180, 16, -540),
     },
   ];
 
   snapToGame(player: PlayerController, terrain: TerrainSystem): void {
     const desired = this.computeThirdPersonPos(player, terrain);
     this.smoothPos.copy(desired);
-    this.smoothLook.set(player.position.x, player.position.y + 1.5, player.position.z);
+    this.smoothLook.set(player.position.x, player.position.y + 1.48, player.position.z);
   }
 
   snapToCustomizer(player: PlayerController, orbitYaw: number): void {
     const center = new THREE.Vector3(player.position.x, player.position.y + 1.05, player.position.z);
+    const rightOffset = 0.48;
     this.smoothPos.set(
-      center.x - Math.sin(orbitYaw) * 3.1,
-      center.y + 0.45,
-      center.z - Math.cos(orbitYaw) * 3.1,
+      center.x + Math.sin(orbitYaw) * 2.9 + Math.cos(orbitYaw) * rightOffset,
+      center.y + 0.28,
+      center.z + Math.cos(orbitYaw) * 2.9 - Math.sin(orbitYaw) * rightOffset,
     );
-    this.smoothLook.copy(center);
+    this.smoothLook.set(
+      center.x + Math.cos(orbitYaw) * rightOffset,
+      center.y + 0.06,
+      center.z - Math.sin(orbitYaw) * rightOffset,
+    );
   }
 
   private computeThirdPersonPos(player: PlayerController, terrain: TerrainSystem): THREE.Vector3 {
@@ -67,17 +83,17 @@ export class CameraSystem {
     const cx = player.position.x - fwdX * horiz;
     const cz = player.position.z - fwdZ * horiz;
     const minGround = terrain.getSurfaceHeight(cx, cz) + 0.9;
-    const cy = Math.max(minGround, player.position.y + 1.6 + vert);
+    const cy = Math.max(minGround, player.position.y + 1.62 + vert);
     return new THREE.Vector3(cx, cy, cz);
   }
 
   updateTitleFlyover(
     dt: number,
     camera: THREE.PerspectiveCamera,
-    onStopChange: (label: string) => void,
+    onStopChange: (label: string, subtitle?: string) => void,
   ): void {
     this.flyoverElapsed += dt;
-    const segDur = 8.5;
+    const segDur = 10.0;
     const total = this.flyoverStops.length * segDur;
     const tTotal = this.flyoverElapsed % total;
     const idx = Math.floor(tTotal / segDur);
@@ -85,17 +101,17 @@ export class CameraSystem {
 
     if (idx !== this.lastStopIndex) {
       this.lastStopIndex = idx;
-      onStopChange(this.flyoverStops[idx].label);
+      onStopChange(this.flyoverStops[idx].label, this.flyoverStops[idx].subtitle);
     }
 
     const stop = this.flyoverStops[idx];
-    const orbit = (frac - 0.5) * 0.24;
+    const orbit = (frac - 0.5) * 0.28;
     const rel = stop.camPos.clone().sub(stop.lookAt);
     rel.applyAxisAngle(new THREE.Vector3(0, 1, 0), orbit);
 
     const desiredPos = stop.lookAt.clone().add(rel);
-    this.smoothPos.lerp(desiredPos, 1 - Math.exp(-3.2 * dt));
-    this.smoothLook.lerp(stop.lookAt, 1 - Math.exp(-3.2 * dt));
+    this.smoothPos.lerp(desiredPos, 1 - Math.exp(-2.4 * dt));
+    this.smoothLook.lerp(stop.lookAt, 1 - Math.exp(-2.4 * dt));
     camera.position.copy(this.smoothPos);
     camera.lookAt(this.smoothLook);
   }
@@ -107,13 +123,19 @@ export class CameraSystem {
     orbitYaw: number,
   ): void {
     const center = new THREE.Vector3(player.position.x, player.position.y + 1.05, player.position.z);
+    const rightOffset = 0.48;
     const camPos = new THREE.Vector3(
-      center.x - Math.sin(orbitYaw) * 3.1,
-      center.y + 0.45,
-      center.z - Math.cos(orbitYaw) * 3.1,
+      center.x + Math.sin(orbitYaw) * 2.9 + Math.cos(orbitYaw) * rightOffset,
+      center.y + 0.28,
+      center.z + Math.cos(orbitYaw) * 2.9 - Math.sin(orbitYaw) * rightOffset,
+    );
+    const lookTarget = new THREE.Vector3(
+      center.x + Math.cos(orbitYaw) * rightOffset,
+      center.y + 0.06,
+      center.z - Math.sin(orbitYaw) * rightOffset,
     );
     this.smoothPos.lerp(camPos, 1 - Math.exp(-9 * dt));
-    this.smoothLook.lerp(center, 1 - Math.exp(-9 * dt));
+    this.smoothLook.lerp(lookTarget, 1 - Math.exp(-9 * dt));
     camera.position.copy(this.smoothPos);
     camera.lookAt(this.smoothLook);
   }
@@ -141,7 +163,7 @@ export class CameraSystem {
     const desiredPos = this.computeThirdPersonPos(player, terrain);
     const desiredLook = new THREE.Vector3(
       player.position.x,
-      player.position.y + 1.5,
+      player.position.y + 1.48,
       player.position.z,
     );
 

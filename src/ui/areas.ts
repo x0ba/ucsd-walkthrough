@@ -5,6 +5,7 @@ export function yawToward(sx: number, sz: number, tx: number, tz: number): numbe
 }
 
 export function createCampusZones(lm: CampusLandmarks): CampusZone[] {
+  const pricePlazaEntry = { x: 50, z: 151 };
   return [
     {
       id: 'geisel',
@@ -35,9 +36,9 @@ export function createCampusZones(lm: CampusLandmarks): CampusZone[] {
       x: lm.priceCenter[0],
       z: lm.priceCenter[1],
       radius: 65,
-      spawnX: lm.priceFountain[0] + 10,
-      spawnZ: lm.priceFountain[1] + 12,
-      yaw: yawToward(lm.priceFountain[0] + 10, lm.priceFountain[1] + 12, lm.priceCenter[0], lm.priceCenter[1]),
+      spawnX: pricePlazaEntry.x,
+      spawnZ: pricePlazaEntry.z,
+      yaw: yawToward(pricePlazaEntry.x, pricePlazaEntry.z, lm.priceCenter[0], lm.priceCenter[1]),
     },
     {
       id: 'sun-god',

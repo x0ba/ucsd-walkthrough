@@ -45,10 +45,12 @@ export class HudManager {
   private customizerEl!: HTMLElement;
   private mapModalEl!: HTMLElement;
   private flyoverLabelEl!: HTMLElement;
+  private titleOnlineEl!: HTMLElement;
 
   private areaBannerEl!: HTMLElement;
   private areaTitleEl!: HTMLElement;
   private areaSubEl!: HTMLElement;
+  private minimapZoneEl!: HTMLElement;
   private areaTimer = 0;
 
   private toastEl!: HTMLElement;
@@ -65,8 +67,6 @@ export class HudManager {
   private soundBtn!: HTMLButtonElement;
   private viewBtn!: HTMLButtonElement;
 
-  private titleNameInput!: HTMLInputElement;
-  private titleRoomBadge!: HTMLElement;
   private mpNameInput!: HTMLInputElement;
   private mpRoomInput!: HTMLInputElement;
   private mpRoomLabel!: HTMLElement;
@@ -126,64 +126,31 @@ export class HudManager {
     this.root.innerHTML = `
       <section class="title-screen" id="title-screen">
         <div class="title-center">
-          <h1>UC San Diego Simulator</h1>
-          <p class="title-subtitle">Walk, scoot, and glide across a 1:1 La Jolla campus with friends.</p>
-          <div class="title-mp-row">
-            <label class="title-field">
-              <span>Name</span>
-              <input type="text" id="input-player-name" maxlength="20" placeholder="Triton" />
-            </label>
-            <span class="room-badge" id="title-room-badge">Room: Public Campus</span>
-          </div>
-          <div class="title-actions">
-            <button class="btn btn-primary" id="btn-play">Explore campus</button>
-            <button class="btn" id="btn-customize-title">Customize Triton</button>
-          </div>
+          <h1><span>UC San Diego</span><span>Simulator</span></h1>
+          <nav class="title-menu" aria-label="Start menu">
+            <button class="btn btn-primary" id="btn-play">Play</button>
+            <button class="btn" id="btn-customize-title">Customize character</button>
+          </nav>
         </div>
         <div class="title-footer">
-          <span id="flyover-label">Geisel Library & Library Walk</span>
-          <span>© OpenStreetMap contributors</span>
+          <span id="flyover-label">Geisel Library <i>· William Pereira, 1970</i></span>
+          <span class="title-footer-right">
+            <span id="title-online">1 on campus now</span>
+            <span class="title-credit">© OpenStreetMap contributors</span>
+          </span>
         </div>
       </section>
 
       <div class="hud hidden" id="in-game-hud">
         <button class="pill-btn photo-restore" id="btn-restore-hud">Show HUD (H)</button>
 
-        <div class="hud-top-left">
-          <div class="hud-left-row">
-            <button class="pill-btn" id="btn-stuart">Stuart Collection 0 / 7</button>
-            <button class="pill-btn mp-pill" id="btn-mp">
-              <span class="mp-dot"></span>
-              <span id="mp-btn-label">Online (1)</span>
-            </button>
+        <div class="hud-minimap-dock">
+          <div class="minimap-wrap" id="minimap-btn" title="Open campus map (M)">
+            <canvas id="corner-minimap" width="154" height="154"></canvas>
           </div>
-          <div class="popover" id="popover-stuart">
-            <h3>Stuart Collection Hunt</h3>
-            <div id="stuart-list"></div>
-          </div>
-          <div class="popover" id="popover-mp">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
-              <h3 style="margin:0">Campus Multiplayer</h3>
-              <button class="pill-btn" id="btn-copy-invite" style="padding:5px 10px">Copy invite</button>
-            </div>
-            <div class="mp-section">
-              <span class="cust-label">Your Name</span>
-              <div class="mp-row-inline">
-                <input type="text" class="mp-input" id="input-mp-name" maxlength="20" placeholder="Your name" />
-              </div>
-            </div>
-            <div class="mp-section">
-              <span class="cust-label">Room: <strong id="mp-room-label">ucsd-campus</strong></span>
-              <div class="mp-row-inline">
-                <input type="text" class="mp-input" id="input-room-code" maxlength="32" placeholder="room-code" />
-                <button class="pill-btn" id="btn-join-room">Join</button>
-                <button class="pill-btn" id="btn-public-room">Public</button>
-              </div>
-            </div>
-            <div class="mp-section">
-              <span class="cust-label">Online Tritons</span>
-              <div id="mp-player-list"></div>
-            </div>
+          <div class="minimap-here" id="minimap-zone">
+            <strong>Library Walk</strong>
+            <span>Press M for map</span>
           </div>
         </div>
 
@@ -199,26 +166,59 @@ export class HudManager {
             <button type="button" data-mode="glide">Glide</button>
           </div>
           <button class="pill-btn" id="btn-view">3rd person</button>
-          <button class="pill-btn" id="btn-time">Golden hour</button>
+          <button class="pill-btn" id="btn-time">La Jolla noon</button>
+          <button class="pill-btn" id="btn-stuart">Stuart 0 / 7</button>
+          <button class="pill-btn mp-pill" id="btn-mp">
+            <span class="mp-dot"></span>
+            <span id="mp-btn-label">Online (1)</span>
+          </button>
           <button class="pill-btn" id="btn-cust-hud">Triton</button>
-          <button class="pill-btn" id="btn-sound">Sound off</button>
+          <button class="pill-btn" id="btn-sound">Sound</button>
           <button class="pill-btn" id="btn-help">Controls</button>
+        </div>
+
+        <div class="popover popover-right" id="popover-stuart">
+          <h3>Stuart Collection Hunt</h3>
+          <div id="stuart-list"></div>
+        </div>
+
+        <div class="popover popover-right" id="popover-mp">
+          <div class="pop-header">
+            <h3>Campus Multiplayer</h3>
+            <button class="pill-btn compact" id="btn-copy-invite">Copy invite</button>
+          </div>
+          <div class="mp-section">
+            <span class="cust-label">Your name</span>
+            <div class="mp-row-inline">
+              <input type="text" class="mp-input" id="input-mp-name" maxlength="20" placeholder="Your name" />
+            </div>
+          </div>
+          <div class="mp-section">
+            <span class="cust-label">Room: <strong id="mp-room-label">Public Campus</strong></span>
+            <div class="mp-row-inline">
+              <input type="text" class="mp-input" id="input-room-code" maxlength="32" placeholder="room-code" />
+              <button class="pill-btn compact" id="btn-join-room">Join</button>
+              <button class="pill-btn compact" id="btn-public-room">Public</button>
+            </div>
+          </div>
+          <div class="mp-section">
+            <span class="cust-label">Online Tritons</span>
+            <div id="mp-player-list"></div>
+          </div>
         </div>
 
         <div class="popover popover-right" id="popover-time">
           <h3>La Jolla sky</h3>
-          <button class="list-item" data-time="golden"><span>Golden hour</span><span class="list-sub">Pacific sunset</span></button>
           <button class="list-item" data-time="noon"><span>La Jolla noon</span><span class="list-sub">Clear coastal sun</span></button>
+          <button class="list-item" data-time="golden"><span>Golden hour</span><span class="list-sub">Pacific sunset</span></button>
           <button class="list-item" data-time="gloom"><span>June gloom</span><span class="list-sub">Marine layer mist</span></button>
-          <button class="list-item" data-time="night"><span>Triton night</span><span class="list-sub">Geisel beacon</span></button>
+          <button class="list-item" data-time="night"><span>Triton night</span><span class="list-sub">Geisel lantern</span></button>
           <button class="list-item" data-time="live"><span>Live La Jolla time</span><span class="list-sub">Follows local clock</span></button>
         </div>
 
         <div class="popover popover-right" id="popover-help">
           <h3>Campus controls</h3>
-          <p style="margin:0 0 8px;font-size:var(--text-sm);color:var(--ink-muted)">
-            Click the canvas to look freely, or drag to orbit. Press Esc to release cursor.
-          </p>
+          <p class="pop-note">Click the canvas to look freely, or drag to orbit. Press Esc to release cursor.</p>
           <div class="list-item"><span>Move</span><span class="list-sub">WASD / Arrows</span></div>
           <div class="list-item"><span>Sprint / Boost</span><span class="list-sub">Shift</span></div>
           <div class="list-item"><span>Jump / Ascend</span><span class="list-sub">Space / E</span></div>
@@ -238,26 +238,20 @@ export class HudManager {
 
         <div class="chat-dock" id="chat-dock">
           <div class="chat-log" id="chat-log"></div>
-          <div class="emote-bar">
-            <button type="button" class="emote-btn" data-emote="wave">Wave [1]</button>
-            <button type="button" class="emote-btn" data-emote="cheer">Cheer [2]</button>
-            <button type="button" class="emote-btn" data-emote="dance">Dance [3]</button>
-          </div>
-          <form class="chat-form" id="chat-form">
-            <input type="text" id="chat-input" maxlength="140" placeholder="Press Enter to chat..." autocomplete="off" />
-          </form>
-        </div>
-
-        <div class="minimap-wrap" id="minimap-btn" title="Open campus map (M)">
-          <canvas id="corner-minimap" width="164" height="164"></canvas>
-          <div class="minimap-label">
-            <span>Campus map (M)</span>
-            <span>Fast travel</span>
+          <div class="chat-row">
+            <form class="chat-form" id="chat-form">
+              <input type="text" id="chat-input" maxlength="140" placeholder="Press Enter to chat..." autocomplete="off" />
+            </form>
+            <div class="emote-bar">
+              <button type="button" class="emote-btn" data-emote="wave" title="Wave (1)">1</button>
+              <button type="button" class="emote-btn" data-emote="cheer" title="Cheer (2)">2</button>
+              <button type="button" class="emote-btn" data-emote="dance" title="Dance (3)">3</button>
+            </div>
           </div>
         </div>
 
         <div class="controls-hint">
-          WASD Move · Shift Sprint · B Scooter · F Glide · V View · M Map · 1-3 Emote · Enter Chat
+          WASD Move · Shift Sprint · B Scooter · F Glide · V Camera · M Map · H Hide HUD
         </div>
 
         <div class="touch-controls">
@@ -273,8 +267,8 @@ export class HudManager {
 
       <aside class="customizer" id="customizer-panel" aria-label="Customize Triton">
         <div>
-          <h2>Customize Triton</h2>
-          <p style="margin:4px 0 0;font-size:var(--text-sm);color:var(--ink-muted)">Drag the campus view to spin your character.</p>
+          <h2>Customize character</h2>
+          <p class="cust-sub">Drag campus view to rotate your Triton.</p>
 
           <div class="cust-group">
             <span class="cust-label">Hoodie color</span>
@@ -298,7 +292,7 @@ export class HudManager {
 
           <div class="cust-group">
             <span class="cust-label">Headwear</span>
-            <div class="segmented" id="hat-segmented" style="display:flex;flex-wrap:wrap;gap:4px">
+            <div class="segmented hat-grid" id="hat-segmented">
               <button type="button" data-hat="cap">Cap</button>
               <button type="button" data-hat="sunhat">Sun hat</button>
               <button type="button" data-hat="beanie">Beanie</button>
@@ -308,19 +302,19 @@ export class HudManager {
           </div>
         </div>
 
-        <div style="display:flex;gap:10px">
-          <button class="btn btn-primary" id="btn-cust-done" style="flex:1">Start exploring</button>
+        <div class="cust-footer">
+          <button class="btn btn-primary" id="btn-cust-done">Play</button>
         </div>
       </aside>
 
       <div class="map-modal" id="map-modal" role="dialog" aria-label="UC San Diego Campus Map">
         <div class="map-card">
           <div class="map-sidebar">
-            <div style="display:flex;justify-content:space-between;align-items:center">
+            <div class="pop-header">
               <h2>Fast travel</h2>
-              <button class="pill-btn" id="btn-close-map">Close</button>
+              <button class="pill-btn compact" id="btn-close-map">Close</button>
             </div>
-            <p>Select a college or landmark, or click anywhere on the map to teleport there.</p>
+            <p class="pop-note">Select a college or landmark, or click anywhere on the map to teleport.</p>
             <div id="zone-list"></div>
           </div>
           <div class="map-stage">
@@ -335,10 +329,12 @@ export class HudManager {
     this.customizerEl = document.getElementById('customizer-panel')!;
     this.mapModalEl = document.getElementById('map-modal')!;
     this.flyoverLabelEl = document.getElementById('flyover-label')!;
+    this.titleOnlineEl = document.getElementById('title-online')!;
 
     this.areaBannerEl = document.getElementById('area-banner')!;
     this.areaTitleEl = document.getElementById('area-title')!;
     this.areaSubEl = document.getElementById('area-sub')!;
+    this.minimapZoneEl = document.getElementById('minimap-zone')!;
 
     this.toastEl = document.getElementById('discovery-toast')!;
     this.toastTitleEl = document.getElementById('toast-title')!;
@@ -353,8 +349,6 @@ export class HudManager {
     this.soundBtn = document.getElementById('btn-sound') as HTMLButtonElement;
     this.viewBtn = document.getElementById('btn-view') as HTMLButtonElement;
 
-    this.titleNameInput = document.getElementById('input-player-name') as HTMLInputElement;
-    this.titleRoomBadge = document.getElementById('title-room-badge')!;
     this.mpNameInput = document.getElementById('input-mp-name') as HTMLInputElement;
     this.mpRoomInput = document.getElementById('input-room-code') as HTMLInputElement;
     this.mpRoomLabel = document.getElementById('mp-room-label')!;
@@ -371,6 +365,12 @@ export class HudManager {
     this.renderZoneList();
   }
 
+  private closeAllPopovers(except?: HTMLElement): void {
+    for (const pop of [this.timePopover, this.helpPopover, this.stuartPopover, this.mpPopover]) {
+      if (pop !== except) pop.classList.remove('open');
+    }
+  }
+
   private wireEvents(): void {
     document.getElementById('btn-play')!.addEventListener('click', () => this.cb.onPlay());
     document.getElementById('btn-customize-title')!.addEventListener('click', () => this.openCustomizer());
@@ -383,18 +383,16 @@ export class HudManager {
     const commitName = (val: string) => {
       const cleaned = val.trim().slice(0, 20);
       if (!cleaned) return;
-      this.titleNameInput.value = cleaned;
       this.mpNameInput.value = cleaned;
       this.cb.onNameChange(cleaned);
     };
-    this.titleNameInput.addEventListener('change', () => commitName(this.titleNameInput.value));
     this.mpNameInput.addEventListener('change', () => commitName(this.mpNameInput.value));
 
     const copyBtn = document.getElementById('btn-copy-invite')!;
     copyBtn.addEventListener('click', () => {
       const url = this.cb.onCopyInvite();
       void navigator.clipboard?.writeText(url).catch(() => undefined);
-      copyBtn.textContent = 'Copied!';
+      copyBtn.textContent = 'Copied';
       setTimeout(() => {
         copyBtn.textContent = 'Copy invite';
       }, 1600);
@@ -458,9 +456,7 @@ export class HudManager {
 
     const timeBtn = document.getElementById('btn-time')!;
     timeBtn.addEventListener('click', () => {
-      this.helpPopover.classList.remove('open');
-      this.stuartPopover.classList.remove('open');
-      this.mpPopover.classList.remove('open');
+      this.closeAllPopovers(this.timePopover);
       this.timePopover.classList.toggle('open');
     });
 
@@ -475,29 +471,23 @@ export class HudManager {
     });
 
     this.stuartBtn.addEventListener('click', () => {
-      this.timePopover.classList.remove('open');
-      this.helpPopover.classList.remove('open');
-      this.mpPopover.classList.remove('open');
+      this.closeAllPopovers(this.stuartPopover);
       this.stuartPopover.classList.toggle('open');
     });
 
     this.mpBtn.addEventListener('click', () => {
-      this.timePopover.classList.remove('open');
-      this.helpPopover.classList.remove('open');
-      this.stuartPopover.classList.remove('open');
+      this.closeAllPopovers(this.mpPopover);
       this.mpPopover.classList.toggle('open');
     });
 
     document.getElementById('btn-help')!.addEventListener('click', () => {
-      this.timePopover.classList.remove('open');
-      this.stuartPopover.classList.remove('open');
-      this.mpPopover.classList.remove('open');
+      this.closeAllPopovers(this.helpPopover);
       this.helpPopover.classList.toggle('open');
     });
 
     this.soundBtn.addEventListener('click', () => {
       const on = this.cb.onToggleSound();
-      this.soundBtn.textContent = on ? 'Sound on' : 'Sound off';
+      this.soundBtn.textContent = on ? 'Sound on' : 'Sound';
       this.soundBtn.classList.toggle('active', on);
     });
 
@@ -559,7 +549,6 @@ export class HudManager {
   }
 
   setMultiplayerIdentity(displayName: string, roomId: string): void {
-    this.titleNameInput.value = displayName;
     this.mpNameInput.value = displayName;
     this.updateMultiplayerStatus(roomId, this.latestRemotePlayers);
   }
@@ -568,16 +557,15 @@ export class HudManager {
     this.latestRemotePlayers = remotePlayers;
     const total = remotePlayers.length + 1;
     document.getElementById('mp-btn-label')!.textContent = `Online (${total})`;
+    this.titleOnlineEl.textContent = `${total} on campus now`;
     this.mpRoomLabel.textContent = roomId === 'ucsd-campus' ? 'Public Campus' : roomId;
-    this.titleRoomBadge.textContent =
-      roomId === 'ucsd-campus' ? 'Room: Public Campus' : `Room: ${roomId}`;
 
     this.mpPlayerList.innerHTML = '';
     if (!remotePlayers.length) {
       const empty = document.createElement('p');
       empty.className = 'list-sub';
       empty.style.margin = '4px 0 0';
-      empty.textContent = 'No other Tritons in this room yet. Share the invite link or open another tab!';
+      empty.textContent = 'No other Tritons in this room yet. Share the invite link to explore together.';
       this.mpPlayerList.appendChild(empty);
       return;
     }
@@ -597,8 +585,7 @@ export class HudManager {
 
       const meetBtn = document.createElement('button');
       meetBtn.type = 'button';
-      meetBtn.className = 'pill-btn';
-      meetBtn.style.padding = '5px 10px';
+      meetBtn.className = 'pill-btn compact';
       meetBtn.textContent = 'Meet';
       meetBtn.addEventListener('click', () => {
         const destX = p.x + 2.6;
@@ -625,7 +612,7 @@ export class HudManager {
       line.textContent = text;
     }
     this.chatLogEl.appendChild(line);
-    while (this.chatLogEl.children.length > 6) {
+    while (this.chatLogEl.children.length > 5) {
       this.chatLogEl.removeChild(this.chatLogEl.firstChild!);
     }
   }
@@ -662,7 +649,7 @@ export class HudManager {
 
     setupGroup(
       'swatch-hoodie',
-      ['#00629b', '#182b49', '#2b5856', '#7d3c47', '#3f3b52', '#d6dde5', '#21252b'],
+      ['#00629b', '#182b49', '#2b5856', '#7d3c47', '#3f3b52', '#e4e8ee', '#21252b'],
       this.avatar.hoodieColor,
       (c) => (this.avatar.hoodieColor = c),
     );
@@ -717,7 +704,7 @@ export class HudManager {
   refreshStuartList(): void {
     const total = this.stuart.pieces.length;
     const count = this.stuart.found.size;
-    this.stuartBtn.textContent = `Stuart Collection ${count} / ${total}`;
+    this.stuartBtn.textContent = `Stuart ${count} / ${total}`;
 
     const list = document.getElementById('stuart-list')!;
     list.innerHTML = '';
@@ -740,8 +727,8 @@ export class HudManager {
     }
   }
 
-  setFlyoverLabel(label: string): void {
-    this.flyoverLabelEl.textContent = label;
+  setFlyoverLabel(label: string, subtitle?: string): void {
+    this.flyoverLabelEl.innerHTML = subtitle ? `${label} <i>· ${subtitle}</i>` : label;
   }
 
   enterGame(): void {
@@ -751,6 +738,7 @@ export class HudManager {
 
   openCustomizer(): void {
     this.isCustomizing = true;
+    this.closeAllPopovers();
     this.titleEl.classList.add('hidden');
     this.hudEl.classList.add('hidden');
     this.customizerEl.classList.add('open');
@@ -792,14 +780,15 @@ export class HudManager {
     this.areaTitleEl.textContent = zone.name;
     this.areaSubEl.textContent = zone.subtitle;
     this.areaBannerEl.classList.add('visible');
-    this.areaTimer = 3.2;
+    this.minimapZoneEl.innerHTML = `<strong>${zone.name}</strong><span>${zone.subtitle}</span>`;
+    this.areaTimer = 3.4;
   }
 
   showDiscovery(piece: StuartPiece): void {
     this.toastTitleEl.textContent = `Discovered: ${piece.name}`;
     this.toastBodyEl.textContent = `${piece.artist} (${piece.year}). ${piece.note}`;
     this.toastEl.classList.add('visible');
-    this.toastTimer = 5.2;
+    this.toastTimer = 5.0;
     this.refreshStuartList();
   }
 
@@ -810,7 +799,6 @@ export class HudManager {
     yaw: number,
     remotePlayers: RemotePlayerSnapshot[] = [],
   ): void {
-    this.latestRemotePlayers = remotePlayers;
     if (this.areaTimer > 0) {
       this.areaTimer -= dt;
       if (this.areaTimer <= 0) this.areaBannerEl.classList.remove('visible');

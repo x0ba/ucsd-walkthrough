@@ -5,7 +5,7 @@ import type { BuildingSystem } from '../world/buildings';
 import type { TritonCharacter } from './character';
 
 export class PlayerController {
-  readonly position = new THREE.Vector3(2, 0, 58);
+  readonly position = new THREE.Vector3(-2.8, 0, 112);
   readonly velocity = new THREE.Vector3();
   cameraYaw = 0; // 0 looks North (-Z) straight toward Geisel Library
   characterYaw = 0;
