@@ -203,6 +203,7 @@ export class TreeSystem {
     for (const tr of trees) {
       const [x, z, _h, _r, species] = tr;
       if (Math.hypot(x - sunGodPos[0], z - sunGodPos[1]) < 14) continue;
+      if (x >= -878 && x <= -744 && z >= -676 && z <= -645) continue;
       if (species === 2) palmPts.push(tr);
       else if (species === 3) ornPts.push(tr);
       else if (species === 0) eucPts.push(tr);
@@ -217,8 +218,9 @@ export class TreeSystem {
       trunkParts.push(lowerTrunk);
 
       const upperTrunk = new THREE.CylinderGeometry(0.22, 0.32, 7.6, 8);
+      upperTrunk.translate(0, 3.8, 0);
       upperTrunk.rotateZ(0.05);
-      upperTrunk.translate(0.18, 11.4, 0);
+      upperTrunk.translate(0, 7.6, 0);
       trunkParts.push(upperTrunk);
 
       for (const [ang, tilt, len, by] of [
@@ -228,9 +230,10 @@ export class TreeSystem {
         [5.4, 0.38, 5.2, 13.4],
       ]) {
         const limb = new THREE.CylinderGeometry(0.09, 0.19, len, 6);
+        limb.translate(0, len * 0.5 - 0.18, 0);
         limb.rotateZ(tilt);
         limb.rotateY(ang);
-        limb.translate(Math.cos(ang) * 1.45, by + len * 0.34, Math.sin(ang) * 1.45);
+        limb.translate(-Math.sin(0.05) * (by - 7.6), by, 0);
         trunkParts.push(limb);
       }
 
@@ -292,9 +295,10 @@ export class TreeSystem {
         [4.9, 0.56, 3.5, 5.6],
       ]) {
         const limb = new THREE.CylinderGeometry(0.09, 0.17, len, 6);
+        limb.translate(0, len * 0.5 - 0.15, 0);
         limb.rotateZ(tilt);
         limb.rotateY(ang);
-        limb.translate(Math.cos(ang) * 1.15, by + len * 0.28, Math.sin(ang) * 1.15);
+        limb.translate(0.06, by, 0);
         trunkParts.push(limb);
       }
 
@@ -410,9 +414,10 @@ export class TreeSystem {
         [4.8, 0.54, 2.7, 3.9],
       ]) {
         const limb = new THREE.CylinderGeometry(0.07, 0.13, len, 6);
+        limb.translate(0, len * 0.5 - 0.12, 0);
         limb.rotateZ(tilt);
         limb.rotateY(ang);
-        limb.translate(Math.cos(ang) * 0.85, by + len * 0.25, Math.sin(ang) * 0.85);
+        limb.translate(0, by, 0);
         trunkParts.push(limb);
       }
       const trunkGeo = mergeGeometries(trunkParts, false)!;

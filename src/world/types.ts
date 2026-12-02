@@ -10,7 +10,17 @@ export type BuildingStyle =
   | 'la_jolla_home'
   | 'athletic_arena'
   | 'parking_deck'
-  | 'hospital_tower';
+  | 'hospital_tower'
+  | 'salk_kahn'
+  | 'price_stucco'
+  | 'glass_pavilion'
+  | 'brf_louver_lab'
+  | 'sixth_ntplln'
+  | 'eighth_tdlln'
+  | 'marshall_rwn'
+  | 'seventh_village'
+  | 'revelle_fleet_dorm'
+  | 'performing_arts';
 
 export type EmoteType = 'wave' | 'cheer' | 'dance';
 
@@ -78,6 +88,22 @@ export interface CampusLandmarks {
   epstein: [number, number];
   trolleyStation: [number, number];
   trolleyHeading: number;
+  revelleFountain?: [number, number];
+  kingTriton?: [number, number];
+  laJollaProject?: [number, number];
+  vicesVirtues?: [number, number];
+  whatHathGodWrought?: [number, number];
+  redShoe?: [number, number];
+  greenTable?: [number, number];
+  singingTree?: [number, number];
+  talkingTree?: [number, number];
+  standing?: [number, number];
+  unda?: [number, number];
+  kahnop?: [number, number];
+  sojournerTruth?: [number, number];
+  revelleAnchor?: [number, number];
+  salkPlaza?: [number, number];
+  tritonTrack?: [number, number];
   colleges: Record<string, [number, number]>;
   libraryWalkPts: [number, number][];
 }

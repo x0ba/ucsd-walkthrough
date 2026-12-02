@@ -80,7 +80,7 @@ interface FacadeSpec {
 // 12 neutral-albedo architectural specs tinted per-building in the custom PBR facade shader
 const FACADE_SPECS: Record<BuildingStyle, FacadeSpec> = {
   brutalist_fins: {
-    cols: 5,
+    cols: 4,
     rows: 4,
     wallBaseLum: 222,
     wallAltLum: 214,
@@ -214,14 +214,134 @@ const FACADE_SPECS: Record<BuildingStyle, FacadeSpec> = {
   hospital_tower: {
     cols: 6,
     rows: 4,
-    wallBaseLum: 232,
-    wallAltLum: 227,
-    wallRoughByte: 196,
-    trimRoughByte: 144,
-    trimMetalByte: 96,
+    wallBaseLum: 236,
+    wallAltLum: 230,
+    wallRoughByte: 162,
+    trimRoughByte: 124,
+    trimMetalByte: 118,
     accentRoughByte: 108,
     accentMetalByte: 156,
+    noiseAmp: 4,
+  },
+  salk_kahn: {
+    cols: 4,
+    rows: 4,
+    wallBaseLum: 224,
+    wallAltLum: 214,
+    wallRoughByte: 236,
+    trimRoughByte: 224,
+    trimMetalByte: 6,
+    accentRoughByte: 212,
+    accentMetalByte: 8,
+    noiseAmp: 12,
+  },
+  price_stucco: {
+    cols: 5,
+    rows: 4,
+    wallBaseLum: 230,
+    wallAltLum: 222,
+    wallRoughByte: 236,
+    trimRoughByte: 220,
+    trimMetalByte: 16,
+    accentRoughByte: 205,
+    accentMetalByte: 14,
+    noiseAmp: 10,
+  },
+  glass_pavilion: {
+    cols: 6,
+    rows: 4,
+    wallBaseLum: 234,
+    wallAltLum: 228,
+    wallRoughByte: 176,
+    trimRoughByte: 128,
+    trimMetalByte: 130,
+    accentRoughByte: 184,
+    accentMetalByte: 24,
     noiseAmp: 5,
+  },
+  brf_louver_lab: {
+    cols: 6,
+    rows: 4,
+    wallBaseLum: 234,
+    wallAltLum: 228,
+    wallRoughByte: 188,
+    trimRoughByte: 132,
+    trimMetalByte: 124,
+    accentRoughByte: 110,
+    accentMetalByte: 154,
+    noiseAmp: 4,
+  },
+  sixth_ntplln: {
+    cols: 5,
+    rows: 4,
+    wallBaseLum: 232,
+    wallAltLum: 224,
+    wallRoughByte: 230,
+    trimRoughByte: 214,
+    trimMetalByte: 22,
+    accentRoughByte: 186,
+    accentMetalByte: 18,
+    noiseAmp: 8,
+  },
+  eighth_tdlln: {
+    cols: 6,
+    rows: 4,
+    wallBaseLum: 230,
+    wallAltLum: 222,
+    wallRoughByte: 230,
+    trimRoughByte: 218,
+    trimMetalByte: 14,
+    accentRoughByte: 202,
+    accentMetalByte: 18,
+    noiseAmp: 8,
+  },
+  marshall_rwn: {
+    cols: 6,
+    rows: 4,
+    wallBaseLum: 228,
+    wallAltLum: 220,
+    wallRoughByte: 232,
+    trimRoughByte: 220,
+    trimMetalByte: 16,
+    accentRoughByte: 196,
+    accentMetalByte: 24,
+    noiseAmp: 9,
+  },
+  seventh_village: {
+    cols: 5,
+    rows: 4,
+    wallBaseLum: 232,
+    wallAltLum: 224,
+    wallRoughByte: 216,
+    trimRoughByte: 208,
+    trimMetalByte: 28,
+    accentRoughByte: 172,
+    accentMetalByte: 24,
+    noiseAmp: 7,
+  },
+  revelle_fleet_dorm: {
+    cols: 6,
+    rows: 4,
+    wallBaseLum: 228,
+    wallAltLum: 220,
+    wallRoughByte: 234,
+    trimRoughByte: 224,
+    trimMetalByte: 10,
+    accentRoughByte: 198,
+    accentMetalByte: 14,
+    noiseAmp: 9,
+  },
+  performing_arts: {
+    cols: 5,
+    rows: 4,
+    wallBaseLum: 226,
+    wallAltLum: 216,
+    wallRoughByte: 224,
+    trimRoughByte: 138,
+    trimMetalByte: 118,
+    accentRoughByte: 182,
+    accentMetalByte: 28,
+    noiseAmp: 10,
   },
 };
 
@@ -340,28 +460,28 @@ function drawRealisticGlass(
   mCtx.fillRect(wx, wy, ww, wh);
   bCtx.fillStyle = '#282828';
   bCtx.fillRect(wx, wy, ww, wh);
-  // Smooth low-roughness, reflective architectural glass (G=24 roughness ~0.09, B=172 metalness ~0.67)
-  pCtx.fillStyle = 'rgb(0, 24, 172)';
+  // Smooth low-roughness, reflective architectural glass (G=22 roughness ~0.09, B=176 metalness ~0.69)
+  pCtx.fillStyle = 'rgb(0, 22, 176)';
   pCtx.fillRect(wx, wy, ww, wh);
 
   // Coastal sky-reflective interior glass shading (multiplied by building's glassColor in shader!)
   const paneShift = Math.floor((rand() - 0.5) * 14);
-  const topV = 158 + paneShift;
-  const midV = 136 + paneShift;
-  const botV = 114 + paneShift;
+  const topV = 152 + paneShift;
+  const midV = 132 + paneShift;
+  const botV = 110 + paneShift;
   const grad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-  grad.addColorStop(0, `rgb(${topV - 8}, ${topV + 4}, ${topV + 18})`);
-  grad.addColorStop(0.55, `rgb(${midV - 4}, ${midV + 4}, ${midV + 14})`);
-  grad.addColorStop(1, `rgb(${botV}, ${botV + 3}, ${botV + 10})`);
+  grad.addColorStop(0, `rgb(${topV - 6}, ${topV + 5}, ${topV + 18})`);
+  grad.addColorStop(0.55, `rgb(${midV - 4}, ${midV + 4}, ${midV + 13})`);
+  grad.addColorStop(1, `rgb(${botV}, ${botV + 3}, ${botV + 9})`);
   ctx.fillStyle = grad;
   ctx.fillRect(wx, wy, ww, wh);
 
   // Subtle recessed overhang lintel shadow along top of glass
-  const lintel = ctx.createLinearGradient(wx, wy, wx, wy + Math.min(18, wh * 0.25));
-  lintel.addColorStop(0, 'rgba(0, 0, 0, 0.42)');
+  const lintel = ctx.createLinearGradient(wx, wy, wx, wy + Math.min(14, wh * 0.2));
+  lintel.addColorStop(0, 'rgba(0, 0, 0, 0.30)');
   lintel.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
   ctx.fillStyle = lintel;
-  ctx.fillRect(wx, wy, ww, Math.min(18, wh * 0.25));
+  ctx.fillRect(wx, wy, ww, Math.min(14, wh * 0.2));
 
   // Realistic partially lowered interior shades / venetian blinds on ~45% of rooms
   const blindRoll = rand();
@@ -380,19 +500,20 @@ function drawRealisticGlass(
     ctx.fillRect(wx + 3, wy + 4, ww - 6, Math.min(22, wh * 0.22));
   }
 
-  // Night emissive glow
+  // Night emissive glow (varies realistically per room)
   if (rand() < glowChance) {
     const roll = rand();
+    const dim = 0.55 + rand() * 0.45;
     const eg = eCtx.createLinearGradient(wx, wy, wx, wy + wh);
     if (roll > 0.78) {
-      eg.addColorStop(0, '#dbeeff');
-      eg.addColorStop(1, '#79a8ce');
-    } else if (roll > 0.4) {
-      eg.addColorStop(0, '#ffe1a4');
-      eg.addColorStop(1, '#c68740');
+      eg.addColorStop(0, `rgb(${Math.round(215 * dim)}, ${Math.round(236 * dim)}, ${Math.round(252 * dim)})`);
+      eg.addColorStop(1, `rgb(${Math.round(120 * dim)}, ${Math.round(166 * dim)}, ${Math.round(205 * dim)})`);
+    } else if (roll > 0.35) {
+      eg.addColorStop(0, `rgb(${Math.round(250 * dim)}, ${Math.round(218 * dim)}, ${Math.round(156 * dim)})`);
+      eg.addColorStop(1, `rgb(${Math.round(182 * dim)}, ${Math.round(125 * dim)}, ${Math.round(62 * dim)})`);
     } else {
-      eg.addColorStop(0, '#ffd286');
-      eg.addColorStop(1, '#995f2c');
+      eg.addColorStop(0, `rgb(${Math.round(245 * dim)}, ${Math.round(198 * dim)}, ${Math.round(124 * dim)})`);
+      eg.addColorStop(1, `rgb(${Math.round(145 * dim)}, ${Math.round(92 * dim)}, ${Math.round(44 * dim)})`);
     }
     eCtx.fillStyle = eg;
     eCtx.fillRect(wx + 2, wy + 2, Math.max(2, ww - 4), Math.max(2, wh - 4));
@@ -452,36 +573,43 @@ function makeFacadeSet(style: BuildingStyle): FacadeTextureSet {
   const rowH = size / s.rows;
   const colW = size / s.cols;
 
-  // Special full-height layout: athletic_arena (concrete podium base + ribbed metal upper skin + clerestory)
+  // Special full-height layout: athletic_arena (RIMAC / Main Gym: split-face banded masonry + glazed entry bays + upper white story)
   if (style === 'athletic_arena') {
-    for (let x = 0; x < size; x += 16) {
-      ctx.fillStyle = 'rgba(255,255,255,0.10)';
-      ctx.fillRect(x, 0, 5, size);
-      ctx.fillStyle = 'rgba(0,0,0,0.09)';
-      ctx.fillRect(x + 5, 0, 4, size);
-      bCtx.fillStyle = '#e2e2e2';
-      bCtx.fillRect(x, 0, 5, size);
+    for (let y = size * 0.42; y < size; y += 26) {
+      const darkCourse = Math.floor(y / 26) % 2 === 0;
+      ctx.fillStyle = darkCourse ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.08)';
+      ctx.fillRect(0, y, size, 12);
+      bCtx.fillStyle = darkCourse ? '#9a9a9a' : '#d6d6d6';
+      bCtx.fillRect(0, y, size, 12);
     }
-    // Lower smooth architectural precast concrete podium band (mask G = trimColor)
+    // Lower architectural precast/masonry podium band (mask G = trimColor)
     ctx.fillStyle = '#dadada';
-    ctx.fillRect(0, size * 0.66, size, size * 0.34);
+    ctx.fillRect(0, 0, size, size * 0.28);
     mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
-    mCtx.fillRect(0, size * 0.66, size, size * 0.34);
+    mCtx.fillRect(0, 0, size, size * 0.28);
     pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
-    pCtx.fillRect(0, size * 0.66, size, size * 0.34);
-    // Horizontal podium shadow seam
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(0, size * 0.66 - 6, size, 6);
+    pCtx.fillRect(0, 0, size, size * 0.28);
+    // Horizontal turquoise-teal canopy/band seam (mask B = accentColor)
+    ctx.fillStyle = '#dcdcdc';
+    ctx.fillRect(0, size * 0.28, size, 22);
+    mCtx.fillStyle = 'rgba(0, 0, 255, 1)';
+    mCtx.fillRect(0, size * 0.28, size, 22);
+    pCtx.fillStyle = `rgb(0, ${s.accentRoughByte}, ${s.accentMetalByte})`;
+    pCtx.fillRect(0, size * 0.28, size, 22);
 
-    const wy = 92;
-    const wh = 122;
+    const wy = 98;
+    const wh = 128;
     for (let c = 0; c < s.cols; c++) {
-      const wx = c * colW + 18;
-      const ww = colW - 36;
-      drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 4, 0.7);
+      const wx = c * colW + 22;
+      const ww = colW - 44;
+      drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 4, 0.28);
       drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
-      // Structural steel rib (mask B = accentColor)
-      drawMullionLine(ctx, mCtx, pCtx, bCtx, c * colW, 0, 12, size, true);
+      if (c % 2 === 1) {
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx + 10, size * 0.48, ww - 20, size * 0.34, rand, 4, 0.24);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, size * 0.48, 4, size * 0.34, false);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + 10, size * 0.65, ww - 20, 4, false);
+      }
+      drawMullionLine(ctx, mCtx, pCtx, bCtx, c * colW, 0, 10, size, false);
     }
     return {
       map: toTexture(cMap, 1, 1, true),
@@ -496,102 +624,163 @@ function makeFacadeSet(style: BuildingStyle): FacadeTextureSet {
   for (let r = 0; r < s.rows; r++) {
     const y0 = r * rowH;
     if (r % 2 === 1) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.03)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.025)';
       ctx.fillRect(0, y0, size, rowH);
     }
 
     if (style === 'brutalist_fins') {
-      // Board-formed horizontal plank seams + protruding concrete floor slab
-      for (let by = y0; by < y0 + rowH; by += 16) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.075)';
-        ctx.fillRect(0, by, size, 2);
+      // Muir College Mosher/Naegle vertical fluted/board-formed concrete + heavy horizontal slab brows
+      for (let bx = 0; bx < size; bx += 12) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
+        ctx.fillRect(bx, y0, 2, rowH);
         bCtx.fillStyle = '#a8a8a8';
-        bCtx.fillRect(0, by, size, 2);
+        bCtx.fillRect(bx, y0, 2, rowH);
       }
       ctx.fillStyle = '#d4d4d4';
-      ctx.fillRect(0, y0, size, 44);
+      ctx.fillRect(0, y0, size, 32);
       mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
-      mCtx.fillRect(0, y0, size, 44);
+      mCtx.fillRect(0, y0, size, 32);
       pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
-      pCtx.fillRect(0, y0, size, 44);
-      bCtx.fillStyle = '#f8f8f8';
-      bCtx.fillRect(0, y0, size, 44);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
-      ctx.fillRect(0, y0 + 44, size, 18); // Deep overhang shadow under concrete brow
-    } else if (style === 'revelle_modern') {
-      // Crisp wide horizontal International-Style precast spandrel + iconic Revelle cerulean ceramic tile strip
-      ctx.fillStyle = '#e0deda';
-      ctx.fillRect(0, y0, size, 40);
-      mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
-      mCtx.fillRect(0, y0, size, 40);
-      pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
-      pCtx.fillRect(0, y0, size, 40);
-      // Mid-century turquoise-cerulean ceramic spandrel tile inlay (Urey Hall / Bonner Hall)
-      ctx.fillStyle = '#89b6bf';
-      ctx.fillRect(0, y0 + 40, size, 16);
-      mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
-      mCtx.fillRect(0, y0 + 40, size, 16);
-      pCtx.fillStyle = 'rgb(0, 118, 28)';
-      pCtx.fillRect(0, y0 + 40, size, 16);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
-      ctx.fillRect(0, y0 + 56, size, 7);
-    } else if (style === 'plaza_stucco_glass') {
-      // Precast concrete spandrel band + slim shadow joint
-      ctx.fillStyle = '#dcdcdc';
-      ctx.fillRect(0, y0, size, 36);
-      mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
-      mCtx.fillRect(0, y0, size, 36);
-      pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
-      pCtx.fillRect(0, y0, size, 36);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
-      ctx.fillRect(0, y0 + 36, size, 6);
-    } else if (style === 'engineering_concrete') {
-      // Bold horizontal precast concrete floor slabs framing deep ribbon bays (Jacobs / EBU2 / CSE)
+      pCtx.fillRect(0, y0, size, 32);
+      bCtx.fillStyle = '#f4f4f4';
+      bCtx.fillRect(0, y0, size, 32);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+      ctx.fillRect(0, y0 + 32, size, 10);
+    } else if (style === 'salk_kahn') {
+      // Louis Kahn pozzolanic concrete horizontal formwork joints & tie-rod dimples
       for (let by = y0; by < y0 + rowH; by += 64) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
-        ctx.fillRect(0, by, size, 2);
+        ctx.fillStyle = 'rgba(65, 55, 42, 0.14)';
+        ctx.fillRect(0, by, size, 3);
+        bCtx.fillStyle = '#707070';
+        bCtx.fillRect(0, by, size, 3);
       }
-      ctx.fillStyle = '#e0e0e0';
-      ctx.fillRect(0, y0, size, 48);
-      mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
-      mCtx.fillRect(0, y0, size, 48);
-      pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
-      pCtx.fillRect(0, y0, size, 48);
-      bCtx.fillStyle = '#f2f2f2';
-      bCtx.fillRect(0, y0, size, 48);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
-      ctx.fillRect(0, y0 + 48, size, 12);
-    } else if (style === 'lab_curtainwall' || style === 'hospital_tower') {
-      // Crisp rainscreen panel grid & continuous floor band
-      for (let by = y0; by < y0 + rowH; by += 64) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
-        ctx.fillRect(0, by, size, 2);
-      }
-      ctx.fillStyle = '#dfdfdf';
+      ctx.fillStyle = '#d8d4cb';
       ctx.fillRect(0, y0, size, 34);
       mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
       mCtx.fillRect(0, y0, size, 34);
       pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
       pCtx.fillRect(0, y0, size, 34);
-    } else if (style === 'lln_modern') {
-      // Crisp dark structural charcoal floor reveal + clean plaster panel seam
-      ctx.fillStyle = '#8e9296';
-      ctx.fillRect(0, y0, size, 24);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.20)';
+      ctx.fillRect(0, y0 + 34, size, 10);
+    } else if (style === 'revelle_modern') {
+      // Urey / Bonner / Mayer: crisp horizontal precast concrete spandrel + subtle accent tile band
+      ctx.fillStyle = '#e4e2dd';
+      ctx.fillRect(0, y0, size, 52);
       mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
-      mCtx.fillRect(0, y0, size, 24);
+      mCtx.fillRect(0, y0, size, 52);
       pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
-      pCtx.fillRect(0, y0, size, 24);
+      pCtx.fillRect(0, y0, size, 52);
+      // Slim ceramic tile accent strip (Urey/Bonner cerulean vs neutral limestone on Mayer/Pacific)
+      ctx.fillStyle = '#dadada';
+      ctx.fillRect(0, y0 + 52, size, 16);
+      mCtx.fillStyle = 'rgba(0, 0, 255, 1)';
+      mCtx.fillRect(0, y0 + 52, size, 16);
+      pCtx.fillStyle = 'rgb(0, 118, 28)';
+      pCtx.fillRect(0, y0 + 52, size, 16);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      for (let tx = 0; tx < size; tx += 16) {
+        ctx.fillRect(tx, y0 + 52, 1.5, 16);
+      }
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+      ctx.fillRect(0, y0 + 68, size, 6);
+    } else if (style === 'revelle_fleet_dorm') {
+      // Revelle Argo/Blake/Beagle/Discovery: crisp white horizontal deck slab + exterior walkway fascia
+      ctx.fillStyle = '#e6e3dc';
+      ctx.fillRect(0, y0, size, 42);
+      mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
+      mCtx.fillRect(0, y0, size, 42);
+      pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
+      pCtx.fillRect(0, y0, size, 42);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.fillRect(0, y0 + 42, size, 12);
+    } else if (style === 'price_stucco') {
+      // Price Center warm sandstone stucco + subtle rose/terracotta trim reveal
+      ctx.fillStyle = '#e4dcd0';
+      ctx.fillRect(0, y0, size, 32);
+      mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
+      mCtx.fillRect(0, y0, size, 32);
+      pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
+      pCtx.fillRect(0, y0, size, 32);
+      if (r === 1) {
+        ctx.fillStyle = '#dcdcdc';
+        ctx.fillRect(0, y0 + 32, size, 18);
+        mCtx.fillStyle = 'rgba(0, 0, 255, 1)';
+        mCtx.fillRect(0, y0 + 32, size, 18);
+      }
+    } else if (style === 'plaza_stucco_glass') {
+      ctx.fillStyle = '#dcdcdc';
+      ctx.fillRect(0, y0, size, 38);
+      mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
+      mCtx.fillRect(0, y0, size, 38);
+      pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
+      pCtx.fillRect(0, y0, size, 38);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+      ctx.fillRect(0, y0 + 38, size, 6);
+    } else if (style === 'engineering_concrete') {
+      // Jacobs Hall / CSE / Powell-Focht / SME: crisp continuous precast spandrels + shadow reveal
+      for (let by = y0; by < y0 + rowH; by += 64) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+        ctx.fillRect(0, by, size, 2);
+      }
+      ctx.fillStyle = '#e2e0da';
+      ctx.fillRect(0, y0, size, 58);
+      mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
+      mCtx.fillRect(0, y0, size, 58);
+      pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
+      pCtx.fillRect(0, y0, size, 58);
+      bCtx.fillStyle = '#f2f2f2';
+      bCtx.fillRect(0, y0, size, 58);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.fillRect(0, y0 + 58, size, 10);
+    } else if (style === 'lab_curtainwall' || style === 'glass_pavilion' || style === 'brf_louver_lab') {
+      for (let by = y0; by < y0 + rowH; by += 64) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+        ctx.fillRect(0, by, size, 2);
+      }
+      ctx.fillStyle = '#e4e6e8';
+      ctx.fillRect(0, y0, size, style === 'glass_pavilion' ? 28 : 36);
+      mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
+      mCtx.fillRect(0, y0, size, style === 'glass_pavilion' ? 28 : 36);
+      pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
+      pCtx.fillRect(0, y0, size, style === 'glass_pavilion' ? 28 : 36);
+    } else if (style === 'hospital_tower') {
+      // Jacobs Medical Center: prominent crisp bright white/silver undulating horizontal spandrel ribbons
+      ctx.fillStyle = '#eceef0';
+      ctx.fillRect(0, y0, size, 88);
+      mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+      mCtx.fillRect(0, y0, size, 88);
+      pCtx.fillStyle = `rgb(0, ${s.wallRoughByte}, 40)`;
+      pCtx.fillRect(0, y0, size, 88);
+      // Slim metallic coping edge
+      ctx.fillStyle = '#d4d8dc';
+      ctx.fillRect(0, y0 + 84, size, 8);
+      mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
+      mCtx.fillRect(0, y0 + 84, size, 8);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+      ctx.fillRect(0, y0 + 92, size, 6);
+    } else if (style === 'lln_modern' || style === 'sixth_ntplln' || style === 'eighth_tdlln' || style === 'marshall_rwn' || style === 'seventh_village') {
+      // Bright crisp concrete/plaster floor fascia band
+      ctx.fillStyle = '#e2e0da';
+      ctx.fillRect(0, y0, size, 32);
+      mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
+      mCtx.fillRect(0, y0, size, 32);
+      pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
+      pCtx.fillRect(0, y0, size, 32);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+      ctx.fillRect(0, y0 + 32, size, 6);
     } else if (style === 'erc_coastal_stucco') {
-      // Subtle plaster control joint
+      // Horizontal recessed reveal bands visible on ERC stucco elevations
       ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
-      ctx.fillRect(0, y0, size, 4);
-    } else if (style === 'campus_residential') {
-      ctx.fillStyle = '#d4d4d4';
-      ctx.fillRect(0, y0, size, 22);
+      ctx.fillRect(0, y0, size, 5);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.04)';
+      ctx.fillRect(0, y0 + rowH * 0.5, size, 3);
+    } else if (style === 'campus_residential' || style === 'performing_arts') {
+      ctx.fillStyle = '#dcdad4';
+      ctx.fillRect(0, y0, size, 28);
       mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
-      mCtx.fillRect(0, y0, size, 22);
+      mCtx.fillRect(0, y0, size, 28);
       pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, ${s.trimMetalByte})`;
-      pCtx.fillRect(0, y0, size, 22);
+      pCtx.fillRect(0, y0, size, 28);
     }
   }
 
@@ -612,14 +801,12 @@ function makeFacadeSet(style: BuildingStyle): FacadeTextureSet {
         g.addColorStop(1, '#b6babf');
         ctx.fillStyle = g;
         ctx.fillRect(bayX, bayY, bayW, bayH);
-        // Dark interior shadow uses glassColor mask (#000000 -> glassW = 1.0) so parking bays look deeply recessed
         mCtx.fillStyle = '#000000';
         mCtx.fillRect(bayX, bayY, bayW, bayH);
         pCtx.fillStyle = 'rgb(0, 210, 8)';
         pCtx.fillRect(bayX, bayY, bayW, bayH);
         bCtx.fillStyle = '#1c1c1c';
         bCtx.fillRect(bayX, bayY, bayW, bayH);
-        // Poured concrete parapet rail (mask G = trimColor)
         ctx.fillStyle = '#dadada';
         ctx.fillRect(x0, y0 + rowH - 58, colW, 58);
         mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
@@ -633,143 +820,339 @@ function makeFacadeSet(style: BuildingStyle): FacadeTextureSet {
         continue;
       }
 
-      if (style === 'brutalist_fins') {
-        // Thick protruding concrete vertical shear piers + deeply recessed narrow windows
+      if (style === 'salk_kahn') {
+        // Louis Kahn Salk Institute: wide concrete structural pier + recessed weathered teak wood slatted bay
         ctx.fillStyle = wallBaseHex;
-        ctx.fillRect(x0, y0 + 46, 36, rowH - 46);
+        ctx.fillRect(x0, y0 + 34, 94, rowH - 34);
         mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
-        mCtx.fillRect(x0, y0 + 46, 36, rowH - 46);
+        mCtx.fillRect(x0, y0 + 34, 94, rowH - 34);
+
+        // Form-tie dimples in concrete pier
+        ctx.fillStyle = 'rgba(60, 50, 38, 0.22)';
+        ctx.beginPath();
+        ctx.arc(x0 + 47, y0 + 96, 3.5, 0, Math.PI * 2);
+        ctx.arc(x0 + 47, y0 + 178, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        const tx = x0 + 98;
+        const ty = y0 + 46;
+        const tw = colW - 114;
+        const th = rowH - 64;
+        // Deep shadow reveal around teak shutter box
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        ctx.fillRect(tx - 6, ty - 4, tw + 12, th + 8);
+        // Upper window transom (small glass strip) + lower teak wood panel (mask B = accentColor)
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, tx + 6, ty + 6, tw - 12, th * 0.36, rand, 3, 0.16);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, tx + tw * 0.5 - 2, ty + 6, 4, th * 0.36, false);
+
+        const woodY = ty + th * 0.40;
+        const woodH = th * 0.60;
+        ctx.fillStyle = '#d4d0c8';
+        ctx.fillRect(tx, woodY, tw, woodH);
+        mCtx.fillStyle = 'rgba(0, 0, 255, 1)';
+        mCtx.fillRect(tx, woodY, tw, woodH);
+        pCtx.fillStyle = `rgb(0, ${s.accentRoughByte}, ${s.accentMetalByte})`;
+        pCtx.fillRect(tx, woodY, tw, woodH);
+        // Vertical & horizontal weathered teak tongue-and-groove slats
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+        for (let sx = tx + 10; sx < tx + tw; sx += 12) {
+          ctx.fillRect(sx, woodY, 2, woodH);
+          bCtx.fillStyle = '#707070';
+          bCtx.fillRect(sx, woodY, 2, woodH);
+        }
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+        ctx.fillRect(tx, woodY + woodH * 0.48, tw, 4);
+      } else if (style === 'brutalist_fins') {
+        // Real Muir College (Tioga / APM / HSS): ~76% solid vertical board-formed concrete walls & narrow recessed vertical window slots
+        ctx.fillStyle = wallBaseHex;
+        ctx.fillRect(x0, y0 + 32, 168, rowH - 32);
+        mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+        mCtx.fillRect(x0, y0 + 32, 168, rowH - 32);
         bCtx.fillStyle = '#f2f2f2';
-        bCtx.fillRect(x0, y0 + 46, 36, rowH - 46);
+        bCtx.fillRect(x0, y0 + 32, 168, rowH - 32);
+
+        const wx = x0 + 172;
+        const wy = y0 + 42;
+        const ww = colW - 186;
+        const wh = rowH - 56;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.18);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx, wy + wh * 0.45, ww, 4, false);
+      } else if (style === 'revelle_modern') {
+        // Urey Hall / Bonner Hall / Mayer / Pacific: wide horizontal concrete frame + slim dark ribbon glazing
+        const wx = x0 + 12;
+        const wy = y0 + 76;
+        const ww = colW - 24;
+        const wh = rowH - 124;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.2);
+        // Solid concrete pilaster between window bays (mask R = wallColor)
+        ctx.fillStyle = wallBaseHex;
+        ctx.fillRect(x0, y0 + 68, 12, rowH - 68);
+        mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+        mCtx.fillRect(x0, y0 + 68, 12, rowH - 68);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
+      } else if (style === 'revelle_fleet_dorm') {
+        // Revelle Argo/Blake/Beagle/Discovery: alternating white vertical concrete piers + slim vertical windows
+        ctx.fillStyle = wallBaseHex;
+        ctx.fillRect(x0, y0 + 42, 76, rowH - 42);
+        mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+        mCtx.fillRect(x0, y0 + 42, 76, rowH - 42);
+        const wx = x0 + 80;
+        const wy = y0 + 54;
+        const ww = colW - 94;
+        const wh = rowH - 76;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.24);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx, wy + wh * 0.46, ww, 4, false);
+      } else if (style === 'price_stucco') {
+        // Price Center: warm ~72% sandstone stucco + framed recessed glazing + terracotta sill accents
+        ctx.fillStyle = wallBaseHex;
+        ctx.fillRect(x0, y0 + 32, 68, rowH - 32);
+        mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+        mCtx.fillRect(x0, y0 + 32, 68, rowH - 32);
+        const wx = x0 + 72;
+        const wy = y0 + 54;
+        const ww = colW - 88;
+        const wh = rowH - 92;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 4, 0.24);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
+        if ((c + r) % 2 === 0) {
+          drawMullionLine(ctx, mCtx, pCtx, bCtx, wx - 4, wy + wh + 5, ww + 8, 12, true);
+        }
+      } else if (style === 'plaza_stucco_glass') {
+        ctx.fillStyle = '#e0e0e0';
+        ctx.fillRect(x0, y0 + 38, 48, rowH - 38);
+        mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+        mCtx.fillRect(x0, y0 + 38, 48, rowH - 38);
+
+        const wx = x0 + 52;
+        const wy = y0 + 52;
+        const ww = colW - 72;
+        const wh = rowH - 86;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 4, 0.24);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
+      } else if (style === 'engineering_concrete') {
+        // Jacobs Hall / CSE / Powell-Focht / SME: crisp continuous precast piers + clean ribbon glazing + fine louvers
+        ctx.fillStyle = wallAltHex;
+        ctx.fillRect(x0, y0 + 58, 36, rowH - 58);
+        mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+        mCtx.fillRect(x0, y0 + 58, 36, rowH - 58);
 
         const wx = x0 + 38;
-        const wy = y0 + 78;
-        const ww = colW - 52;
-        const wh = rowH - 122;
-        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.4);
-        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 3, wy, 6, wh, false);
-      } else if (style === 'revelle_modern') {
-        // Continuous horizontal concrete-and-steel ribbon glazing
-        const wx = x0 + 6;
-        const wy = y0 + 62;
-        const ww = colW - 12;
-        const wh = rowH - 102;
-        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.48);
-        drawMullionLine(ctx, mCtx, pCtx, bCtx, x0, y0 + 52, 8, rowH - 52, true);
+        const wy = y0 + 68;
+        const ww = colW - 48;
+        const wh = rowH - 96;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.22);
         drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
-      } else if (style === 'plaza_stucco_glass') {
-        // Rhythmic stone piers + spacious dark glazed bays + slim accent reveals
-        ctx.fillStyle = '#e0e0e0';
-        ctx.fillRect(x0, y0 + 36, 20, rowH - 36);
-        mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
-        mCtx.fillRect(x0, y0 + 36, 20, rowH - 36);
-
-        const wx = x0 + 24;
-        const wy = y0 + 48;
-        const ww = colW - 38;
-        const wh = rowH - 74;
-        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 4, 0.52);
-        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
-        if ((c + r) % 3 === 0) {
-          drawMullionLine(ctx, mCtx, pCtx, bCtx, wx - 4, wy + wh + 4, ww + 8, 8, true);
+        // Subtle slim sun-louver horizontal bar near top of glazing (mask B = accentColor)
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx, wy + 18, ww, 5, true);
+        if (c % 2 === 0) {
+          drawMullionLine(ctx, mCtx, pCtx, bCtx, x0 + 36, wy, 6, wh, true);
         }
-      } else if (style === 'engineering_concrete') {
-        // Precast piers + recessed dark glass + optional muted terracotta/aluminum louver bay
-        ctx.fillStyle = wallAltHex;
-        ctx.fillRect(x0, y0 + 48, 24, rowH - 48);
-        const hasLouvers = (c + r) % 4 === 1;
-        const wx = x0 + (hasLouvers ? 54 : 26);
-        const wy = y0 + 62;
-        const ww = colW - (hasLouvers ? 64 : 38);
-        const wh = rowH - 92;
-        if (hasLouvers) {
-          ctx.fillStyle = '#d4d4d4';
-          ctx.fillRect(x0 + 24, y0 + 56, 26, rowH - 70);
-          mCtx.fillStyle = 'rgba(0, 0, 255, 1)';
-          mCtx.fillRect(x0 + 24, y0 + 56, 26, rowH - 70);
-          pCtx.fillStyle = `rgb(0, ${s.accentRoughByte}, ${s.accentMetalByte})`;
-          pCtx.fillRect(x0 + 24, y0 + 56, 26, rowH - 70);
-        }
-        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.55);
-        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
       } else if (style === 'lab_curtainwall' || style === 'hospital_tower') {
-        const wx = x0 + 10;
-        const wy = y0 + 42;
-        const ww = colW - 20;
-        const wh = rowH - 62;
-        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.6);
+        const topPad = style === 'hospital_tower' ? 96 : 42;
+        const wx = x0 + 8;
+        const wy = y0 + topPad;
+        const ww = colW - 16;
+        const wh = rowH - topPad - 12;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.24);
         drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
-        // Crisp horizontal brushed aluminum brise-soleil blade (mask B = accentColor)
-        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx - 2, wy + 24, ww + 4, 7, true);
-        drawMullionLine(ctx, mCtx, pCtx, bCtx, x0 + 2, y0 + 34, 8, rowH - 44, true);
+        if (style === 'lab_curtainwall') {
+          drawMullionLine(ctx, mCtx, pCtx, bCtx, wx - 2, wy + 24, ww + 4, 6, true);
+          drawMullionLine(ctx, mCtx, pCtx, bCtx, x0 + 2, y0 + 34, 8, rowH - 44, true);
+        } else {
+          drawMullionLine(ctx, mCtx, pCtx, bCtx, x0, wy, 6, wh, false);
+        }
+      } else if (style === 'glass_pavilion') {
+        // DIB, Franklin Antonio, Tata Hall, Rady: tall transparent architectural curtainwall + warm cedar/metal accent fins
+        const hasPanel = (c + r) % 4 === 1;
+        if (hasPanel) {
+          ctx.fillStyle = '#dcdcdc';
+          ctx.fillRect(x0 + 4, y0 + 28, 56, rowH - 34);
+          mCtx.fillStyle = 'rgba(0, 0, 255, 1)';
+          mCtx.fillRect(x0 + 4, y0 + 28, 56, rowH - 34);
+          pCtx.fillStyle = `rgb(0, ${s.accentRoughByte}, ${s.accentMetalByte})`;
+          pCtx.fillRect(x0 + 4, y0 + 28, 56, rowH - 34);
+        }
+        const wx = x0 + (hasPanel ? 64 : 8);
+        const wy = y0 + 32;
+        const ww = colW - (hasPanel ? 72 : 16);
+        const wh = rowH - 42;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.30);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx, wy + wh * 0.26, ww, 4, true);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, x0, y0 + 28, 6, rowH - 32, false);
+      } else if (style === 'brf_louver_lab') {
+        // BRF II: continuous bright perforated horizontal white sun-louver blades across reflective coastal curtainwall
+        const wx = x0 + 6;
+        const wy = y0 + 38;
+        const ww = colW - 12;
+        const wh = rowH - 48;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.24);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
+        for (let ly = wy + 18; ly < wy + wh - 12; ly += 28) {
+          drawMullionLine(ctx, mCtx, pCtx, bCtx, wx - 4, ly, ww + 8, 7, true);
+        }
+      } else if (style === 'sixth_ntplln') {
+        // Sixth College (NTPLLN): bright coastal white/sand stucco piers + warm cedar/terracotta panels + recessed windows
+        const hasCedar = (c + r) % 2 === 0;
+        ctx.fillStyle = wallBaseHex;
+        ctx.fillRect(x0, y0 + 32, 62, rowH - 32);
+        mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+        mCtx.fillRect(x0, y0 + 32, 62, rowH - 32);
+        if (hasCedar) {
+          ctx.fillStyle = '#d8d8d8';
+          ctx.fillRect(x0 + 62, y0 + 36, 34, rowH - 42);
+          mCtx.fillStyle = 'rgba(0, 0, 255, 1)';
+          mCtx.fillRect(x0 + 62, y0 + 36, 34, rowH - 42);
+          pCtx.fillStyle = `rgb(0, ${s.accentRoughByte}, ${s.accentMetalByte})`;
+          pCtx.fillRect(x0 + 62, y0 + 36, 34, rowH - 42);
+        }
+        const wx = x0 + (hasCedar ? 100 : 66);
+        const wy = y0 + 48;
+        const ww = colW - (hasCedar ? 114 : 82);
+        const wh = rowH - 76;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.28);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
+      } else if (style === 'eighth_tdlln') {
+        // Eighth College (Sankofa/Pulse/Azad): alternating vertical crisp precast ribs + recessed vertical windows
+        ctx.fillStyle = wallBaseHex;
+        ctx.fillRect(x0, y0 + 32, 74, rowH - 32);
+        mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+        mCtx.fillRect(x0, y0 + 32, 74, rowH - 32);
+        if (c % 2 === 1) {
+          ctx.fillStyle = '#cfcfcf';
+          ctx.fillRect(x0 + 16, y0 + 34, 42, rowH - 38);
+          mCtx.fillStyle = 'rgba(0, 0, 255, 1)';
+          mCtx.fillRect(x0 + 16, y0 + 34, 42, rowH - 38);
+        }
+        const wx = x0 + 78;
+        const wy = y0 + 44;
+        const ww = colW - 92;
+        const wh = rowH - 68;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.26);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx, wy + wh * 0.45, ww, 4, false);
+      } else if (style === 'marshall_rwn') {
+        // Marshall RWNLLN (Umoja/Alianza/Malk): prominent terracotta/sage fluted vertical piers + recessed dark glass slots
+        ctx.fillStyle = wallBaseHex;
+        ctx.fillRect(x0, y0 + 32, 84, rowH - 32);
+        mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+        mCtx.fillRect(x0, y0 + 32, 84, rowH - 32);
+        // Vertical fluted shadow grooves
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+        for (let fx = x0 + 14; fx < x0 + 78; fx += 16) {
+          ctx.fillRect(fx, y0 + 32, 3, rowH - 32);
+        }
+        const wx = x0 + 88;
+        const wy = y0 + 42;
+        const ww = colW - 98;
+        const wh = rowH - 62;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.26);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx, wy + wh * 0.5, ww, 5, true);
+      } else if (style === 'seventh_village') {
+        // Seventh College Village: bright white/cream frame + cedar/glass balcony screen bays
+        ctx.fillStyle = wallBaseHex;
+        ctx.fillRect(x0, y0 + 32, 46, rowH - 32);
+        mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+        mCtx.fillRect(x0, y0 + 32, 46, rowH - 32);
+
+        const wx = x0 + 50;
+        const wy = y0 + 44;
+        const ww = colW - 62;
+        const wh = rowH - 64;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.26);
+        // Cedar-brown / teal lower balcony panel infill (mask B = accentColor)
+        ctx.fillStyle = '#dcdcdc';
+        ctx.fillRect(wx - 2, wy + wh * 0.58, ww + 4, wh * 0.42);
+        mCtx.fillStyle = 'rgba(0, 0, 255, 1)';
+        mCtx.fillRect(wx - 2, wy + wh * 0.58, ww + 4, wh * 0.42);
+        pCtx.fillStyle = `rgb(0, ${s.accentRoughByte}, ${s.accentMetalByte})`;
+        pCtx.fillRect(wx - 2, wy + wh * 0.58, ww + 4, wh * 0.42);
+        drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh * 0.58, false);
+      } else if (style === 'performing_arts') {
+        // Prebys Music Center / Mandeville / La Jolla Playhouse: board-formed concrete bays + dark zinc cladding + tall lobby glass
+        if ((c + r) % 3 === 0) {
+          ctx.fillStyle = '#cccccc';
+          ctx.fillRect(x0 + 6, y0 + 32, colW - 12, rowH - 38);
+          mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
+          mCtx.fillRect(x0 + 6, y0 + 32, colW - 12, rowH - 38);
+          for (let sx = x0 + 18; sx < x0 + colW - 10; sx += 24) {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+            ctx.fillRect(sx, y0 + 32, 3, rowH - 38);
+          }
+        } else {
+          ctx.fillStyle = wallBaseHex;
+          ctx.fillRect(x0, y0 + 28, 44, rowH - 28);
+          mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+          mCtx.fillRect(x0, y0 + 28, 44, rowH - 28);
+          const wx = x0 + 48;
+          const wy = y0 + 40;
+          const ww = colW - 64;
+          const wh = rowH - 58;
+          drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.26);
+          drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
+        }
       } else if (style === 'lln_modern') {
-        // Integral coastal plaster + warm cedar phenolic panels (mask B) + charcoal mullions (mask G)
-        const hasCedarPanel = (c + r * 2) % 4 === 1;
-        const hasSlats = (c + r) % 2 === 0;
+        const hasCedarPanel = (c + r * 2) % 3 === 1;
         if (hasCedarPanel) {
           ctx.fillStyle = '#dcdcdc';
-          ctx.fillRect(x0 + 6, y0 + 28, 44, rowH - 34);
+          ctx.fillRect(x0 + 6, y0 + 32, 48, rowH - 38);
           mCtx.fillStyle = 'rgba(0, 0, 255, 1)';
-          mCtx.fillRect(x0 + 6, y0 + 28, 44, rowH - 34);
+          mCtx.fillRect(x0 + 6, y0 + 32, 48, rowH - 38);
           pCtx.fillStyle = `rgb(0, ${s.accentRoughByte}, ${s.accentMetalByte})`;
-          pCtx.fillRect(x0 + 6, y0 + 28, 44, rowH - 34);
+          pCtx.fillRect(x0 + 6, y0 + 32, 48, rowH - 38);
         }
-        const wx = x0 + (hasCedarPanel ? 54 : 12);
-        const wy = y0 + 36;
-        const ww = colW - (hasCedarPanel ? 64 : 24);
-        const wh = rowH - 54;
-        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 4, 0.56);
+        const wx = x0 + (hasCedarPanel ? 58 : 24);
+        const wy = y0 + 42;
+        const ww = colW - (hasCedarPanel ? 70 : 42);
+        const wh = rowH - 64;
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 4, 0.28);
         drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
         drawMullionLine(ctx, mCtx, pCtx, bCtx, wx, wy + wh * 0.34, ww, 4, false);
-        if (hasSlats) {
-          for (let lx = 0; lx < 26; lx += 8) {
-            drawMullionLine(ctx, mCtx, pCtx, bCtx, x0 + 6 + lx, y0 + 32, 4, rowH - 42, true);
-          }
-        }
       } else if (style === 'erc_coastal_stucco') {
-        // High wall-to-window ratio Mediterranean stucco + clean recessed cream surround + slim dark frames
-        const wx = x0 + 62;
-        const wy = y0 + 58;
-        const ww = colW - 124;
-        const wh = rowH - 102;
+        // High wall-to-window ratio (~78%) sandy-cream Mediterranean stucco + compact deeply recessed windows
+        const wx = x0 + 78;
+        const wy = y0 + 66;
+        const ww = colW - 156;
+        const wh = rowH - 118;
         ctx.fillStyle = '#ececec';
-        ctx.fillRect(wx - 10, wy - 10, ww + 20, wh + 20);
+        ctx.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
         mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
-        mCtx.fillRect(wx - 10, wy - 10, ww + 20, wh + 20);
+        mCtx.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
         pCtx.fillStyle = `rgb(0, ${s.trimRoughByte}, 6)`;
-        pCtx.fillRect(wx - 10, wy - 10, ww + 20, wh + 20);
+        pCtx.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
 
-        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.45);
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.24);
         drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
         drawMullionLine(ctx, mCtx, pCtx, bCtx, wx, wy + wh * 0.46, ww, 4, false);
       } else if (style === 'campus_residential') {
-        // Deeply shaded balcony alcoves + glass/metal balustrades + stucco piers
-        const bx = x0 + 24;
-        const by = y0 + 38;
-        const bw = colW - 48;
-        const bh = rowH - 54;
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
-        ctx.fillRect(bx - 6, by - 4, bw + 12, bh + 6);
-        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, bx + 10, by + 6, bw - 20, bh - 12, rand, 3, 0.52);
+        // Warm California coastal stucco residential halls (~65% wall) + shaded balcony alcoves & slim balustrades
+        ctx.fillStyle = wallBaseHex;
+        ctx.fillRect(x0, y0 + 28, 56, rowH - 28);
+        mCtx.fillStyle = 'rgba(255, 0, 0, 1)';
+        mCtx.fillRect(x0, y0 + 28, 56, rowH - 28);
+        const bx = x0 + 60;
+        const by = y0 + 44;
+        const bw = colW - 78;
+        const bh = rowH - 64;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+        ctx.fillRect(bx - 5, by - 4, bw + 10, bh + 6);
+        drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, bx + 6, by + 6, bw - 12, bh - 12, rand, 3, 0.26);
 
-        // Balcony deck slab + crisp guardrail (mask G = trimColor)
         ctx.fillStyle = '#dcdcdc';
-        ctx.fillRect(bx - 4, by + bh * 0.6, bw + 8, 8);
+        ctx.fillRect(bx - 4, by + bh * 0.62, bw + 8, 8);
         mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
-        mCtx.fillRect(bx - 4, by + bh * 0.6, bw + 8, 8);
+        mCtx.fillRect(bx - 4, by + bh * 0.62, bw + 8, 8);
         for (let px = bx + 6; px < bx + bw - 4; px += 14) {
-          drawMullionLine(ctx, mCtx, pCtx, bCtx, px, by + bh * 0.62, 3, bh * 0.36, false);
+          drawMullionLine(ctx, mCtx, pCtx, bCtx, px, by + bh * 0.64, 3, bh * 0.34, false);
         }
         if ((c + r) % 3 === 0) {
-          ctx.fillStyle = '#cfcfcf';
-          ctx.fillRect(x0 + 4, y0 + 26, 14, rowH - 34);
+          ctx.fillStyle = '#d4d4d4';
+          ctx.fillRect(x0 + 12, y0 + 32, 20, rowH - 40);
           mCtx.fillStyle = 'rgba(0, 0, 255, 1)';
-          mCtx.fillRect(x0 + 4, y0 + 26, 14, rowH - 34);
+          mCtx.fillRect(x0 + 12, y0 + 32, 20, rowH - 40);
         }
       } else if (style === 'la_jolla_home') {
-        // Quiet realistic coastal stucco (~82% wall) + understated residential windows (NO bright cartoon shutters!)
         if (r === 1 && c === 1) {
-          // Natural warm-wood residential entry door (mask B)
           ctx.fillStyle = '#c8c8c8';
           ctx.fillRect(x0 + 102, y0 + 145, 108, rowH - 150);
           mCtx.fillStyle = 'rgba(0, 0, 255, 1)';
@@ -789,7 +1172,7 @@ function makeFacadeSet(style: BuildingStyle): FacadeTextureSet {
           ctx.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
           mCtx.fillStyle = 'rgba(0, 255, 0, 1)';
           mCtx.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
-          drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.42);
+          drawRealisticGlass(ctx, mCtx, pCtx, bCtx, eCtx, wx, wy, ww, wh, rand, 3, 0.22);
           drawMullionLine(ctx, mCtx, pCtx, bCtx, wx + ww * 0.5 - 2, wy, 4, wh, false);
           drawMullionLine(ctx, mCtx, pCtx, bCtx, wx, wy + wh * 0.5 - 2, ww, 4, false);
         }
@@ -893,12 +1276,12 @@ function makeGeiselGlassSet(): FacadeTextureSet {
     pCtx.fillStyle = 'rgb(0, 118, 145)';
     pCtx.fillRect(x, 0, 8, size);
 
-    // Smoky charcoal-bronze reflective architectural glass pane (no fake cyan stripes!)
+    // Smoky charcoal-slate reflective architectural glass pane (authentic Geisel Library glazing)
     const shift = Math.floor((rand() - 0.5) * 8);
     const grad = ctx.createLinearGradient(x, 48, x, size);
     grad.addColorStop(0, `rgb(${40 + shift}, ${48 + shift}, ${56 + shift})`);
-    grad.addColorStop(0.45, `rgb(${31 + shift}, ${39 + shift}, ${46 + shift})`);
-    grad.addColorStop(1, `rgb(${22 + shift}, ${28 + shift}, ${34 + shift})`);
+    grad.addColorStop(0.45, `rgb(${34 + shift}, ${42 + shift}, ${49 + shift})`);
+    grad.addColorStop(1, `rgb(${26 + shift}, ${33 + shift}, ${40 + shift})`);
     ctx.fillStyle = grad;
     ctx.fillRect(x + 8, 48, bayW - 8, size - 48);
 
@@ -1329,7 +1712,7 @@ function makeGroundConcreteTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(size, size);
   const rand = makeRand(27182);
 
-  ctx.fillStyle = '#dad6cf';
+  ctx.fillStyle = '#cbc4b8';
   ctx.fillRect(0, 0, size, size);
 
   const noise = makeTileableNoise(size, 9, 27191);
@@ -1461,6 +1844,16 @@ export function createProceduralTextures(): ProceduralTextures {
     'athletic_arena',
     'parking_deck',
     'hospital_tower',
+    'salk_kahn',
+    'price_stucco',
+    'glass_pavilion',
+    'brf_louver_lab',
+    'sixth_ntplln',
+    'eighth_tdlln',
+    'marshall_rwn',
+    'seventh_village',
+    'revelle_fleet_dorm',
+    'performing_arts',
   ];
   const facades = {} as Record<BuildingStyle, FacadeTextureSet>;
   for (const s of styles) {

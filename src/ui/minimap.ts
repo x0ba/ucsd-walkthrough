@@ -4,9 +4,9 @@ import type { StuartHuntSystem } from './stuartHunt';
 
 export class MinimapRenderer {
   private baseCanvas: HTMLCanvasElement;
-  private readonly minX = -950;
+  private readonly minX = -1280;
   private readonly maxX = 800;
-  private readonly minZ = -950;
+  private readonly minZ = -1080;
   private readonly maxZ = 1240;
 
   constructor(campus: CampusData) {

@@ -77,8 +77,8 @@ export class TerrainSystem {
   }
 
   /**
-   * Grades the immediate Geisel Library podium footprint & south entrance forecourt cleanly
-   * so Library Walk rises flush to the Floor 2 portal with no terrain clipping through the Forum.
+   * Grades the immediate Geisel Library podium footprint smoothly with an elliptical falloff
+   * so Library Walk rises flush to the Floor 2 portal while preserving the gentle grassy side slopes.
    */
   private sanitizeCampusGrade(raw: TerrainData): TerrainData {
     const heights = [...raw.heights];
@@ -93,26 +93,40 @@ export class TerrainSystem {
       const r0 = Math.floor(fz);
       return heights[r0 * cols + c0];
     };
-    const hSouth = sampleRaw(0, 62);
-    const hCenter = Math.min(sampleRaw(0, 18), hSouth + 0.3);
+    const hSouth = sampleRaw(0, 56);
+    const hCenter = Math.min(sampleRaw(0, 16), hSouth + 0.25);
+    const hLwEnd = sampleRaw(0, 84);
 
     for (let r = 0; r < rows; r++) {
       const wz = minZ + (r / (rows - 1)) * depth;
-      if (wz < -40 || wz > 76) continue;
+      if (wz < -42 || wz > 86) continue;
       for (let c = 0; c < cols; c++) {
         const wx = minX + (c / (cols - 1)) * width;
-        if (wx < -44 || wx > 44) continue;
+        if (wx < -48 || wx > 48) continue;
 
-        const dx = Math.abs(wx) / 44;
-        const dz = wz < 0 ? Math.abs(wz) / 40 : Math.max(0, (wz - 42) / 34);
-        const edge = Math.max(dx, dz);
-        if (edge >= 1) continue;
-
-        const w = (1 - edge) * (1 - edge) * (3 - 2 * (1 - edge));
-        const t = THREE.MathUtils.clamp((wz - 18) / 44, 0, 1);
-        const targetH = THREE.MathUtils.lerp(hCenter - 0.25, hSouth, t);
         const idx = r * cols + c;
-        heights[idx] = THREE.MathUtils.lerp(heights[idx], targetH, w * 0.92);
+
+        // Smooth Geisel Forum & Library Walk south approach corridor (eliminates 3DEP DEM trench/berms at z=40..72)
+        if (wz >= 24 && wz <= 86 && Math.abs(wx) <= 24) {
+          const latFrac = THREE.MathUtils.clamp((Math.abs(wx) - 10) / 14, 0, 1);
+          const latW = 1 - latFrac * latFrac * (3 - 2 * latFrac);
+          const zFade = wz > 72 ? 1 - THREE.MathUtils.smoothstep(wz, 72, 86) : 1;
+          const tLw = THREE.MathUtils.clamp((wz - 24) / 60, 0, 1);
+          const corridorH = THREE.MathUtils.lerp(hCenter - 0.15, hLwEnd, tLw);
+          heights[idx] = THREE.MathUtils.lerp(heights[idx], corridorH, latW * zFade * 0.96);
+        }
+
+        if (wz > 60) continue;
+        const rx = wx / 48;
+        const rz = (wz - 6) / 46;
+        const dist = Math.hypot(rx, rz);
+        if (dist >= 1) continue;
+
+        const edge = 1 - dist;
+        const w = edge * edge * (3 - 2 * edge);
+        const t = THREE.MathUtils.clamp((wz - 14) / 38, 0, 1);
+        const targetH = THREE.MathUtils.lerp(hCenter - 0.2, hSouth, t);
+        heights[idx] = THREE.MathUtils.lerp(heights[idx], targetH, w * 0.85);
       }
     }
 
@@ -267,10 +281,11 @@ export class TerrainSystem {
     const cWetSand = new THREE.Color('#cfb990');
     const cSand = new THREE.Color('#ecdab4');
     const cBluff = new THREE.Color('#d6ac7d');
-    const cBluffDark = new THREE.Color('#b0845b');
-    const cChaparral = new THREE.Color('#83995f');
-    const cMesa = new THREE.Color('#91aa68');
-    const cCampus = new THREE.Color('#84a55f');
+    const cBluffDark = new THREE.Color('#ae8158');
+    const cChaparral = new THREE.Color('#8e9664');
+    const cCoastalDry = new THREE.Color('#b09e72');
+    const cMesa = new THREE.Color('#8ea866');
+    const cCampus = new THREE.Color('#82a35d');
     const tmp = new THREE.Color();
 
     const stepX = width / (cols - 1);
@@ -294,7 +309,7 @@ export class TerrainSystem {
         const slope = Math.hypot((hR - hL) / (2 * stepX), (hD - hU) / (2 * stepZ));
 
         const absElev = h + originElev;
-        const isCoastalBluff = wx < -520;
+        const isCoastalBluff = wx < -580;
         let wGrass = 0;
         let wConcrete = 0;
         let wSand = 0;
@@ -302,22 +317,26 @@ export class TerrainSystem {
         if (absElev < 2.2) {
           tmp.copy(cWetSand);
           wSand = 1.0;
-        } else if (absElev < 6.5) {
+        } else if (absElev < 7.2) {
           tmp.copy(cSand);
           wSand = 1.0;
-        } else if (isCoastalBluff && slope > 0.24) {
+        } else if (isCoastalBluff && slope > 0.18) {
           // Iconic striated Torrey Pines sandstone coastal cliffs facing the Pacific
           const strata = Math.sin(absElev * 0.65 + wx * 0.025) * 0.5 + 0.5;
           tmp.copy(cBluffDark).lerp(cBluff, strata);
-          tmp.lerp(cSand, Math.min(0.45, (slope - 0.24) * 0.9));
-          wSand = 0.85;
-        } else if (absElev < 66 && isCoastalBluff) {
-          tmp.copy(cChaparral).lerp(cBluff, Math.min(0.55, slope * 1.2));
-          wSand = Math.min(0.75, slope * 1.3);
-        } else if (slope > 0.22) {
+          tmp.lerp(cSand, Math.min(0.42, (slope - 0.18) * 0.85));
+          wSand = 0.88;
+        } else if (wx < -680 && absElev < 105) {
+          // Authentic dusty coastal sage & golden dry Torrey Pines bluff chaparral
+          const sageMix = Math.max(0, Math.min(1, (-680 - wx) / 480));
+          tmp.copy(cChaparral).lerp(cCoastalDry, sageMix * 0.65);
+          tmp.lerp(cBluff, Math.min(0.45, slope * 1.1));
+          wSand = Math.min(0.8, 0.25 + sageMix * 0.45 + slope * 0.8);
+          wGrass = 0.15;
+        } else if (slope > (Math.hypot(wx, wz) < 950 ? 0.40 : 0.24)) {
           // Inland UCSD canyons (Pepper Canyon / Eucalyptus ravines) -> woodland earth (R=G=B=0 -> earth=1)
-          tmp.set('#6a7e4f').lerp(cChaparral, Math.min(1, (slope - 0.22) * 1.6));
-          wGrass = 0.22;
+          tmp.set('#6a7e4f').lerp(cChaparral, Math.min(1, (slope - 0.24) * 1.4));
+          wGrass = 0.26;
         } else {
           const distFromCenter = Math.hypot(wx, wz);
           const campusBlend = Math.max(0, 1 - distFromCenter / 1080);
@@ -412,7 +431,7 @@ export class TerrainSystem {
 
       tracePolyOn(ctx, a.poly, size);
       if (isTrack) {
-        ctx.fillStyle = '#b45848';
+        ctx.fillStyle = '#c47a70';
       } else if (isCourt) {
         ctx.fillStyle = '#2f6c78';
       } else if (lname.includes('field') || lname.includes('lawn') || lname.includes('quad')) {
@@ -422,33 +441,33 @@ export class TerrainSystem {
       }
       ctx.fill();
 
-      ctx.strokeStyle = 'rgba(218, 208, 192, 0.48)';
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = isTrack || isCourt ? 'rgba(218, 208, 192, 0.55)' : 'rgba(96, 132, 66, 0.32)';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
 
       fillSplatPoly(a.poly, isTrack || isCourt ? 'rgb(0, 255, 0)' : 'rgb(255, 0, 0)');
 
-      // Track oval lane markings
+      // Track oval lane markings (authentic Triton Track clay-terracotta oval + 6 lanes + rectangular green infield)
       if (isTrack) {
         ctx.save();
         ctx.clip();
         const { sx0, sy0, fw, fh } = bboxPx(a.poly);
         const cx = sx0 + fw * 0.5;
         const cy = sy0 + fh * 0.5;
-        ctx.strokeStyle = 'rgba(252, 248, 242, 0.72)';
-        ctx.lineWidth = 1.6;
-        for (let lane = 0; lane < 4; lane++) {
-          const rx = Math.max(8, fw * (0.43 - lane * 0.032));
-          const ry = Math.max(12, fh * (0.44 - lane * 0.025));
+        ctx.strokeStyle = 'rgba(252, 248, 242, 0.82)';
+        ctx.lineWidth = 1.4;
+        for (let lane = 0; lane < 6; lane++) {
+          const rx = Math.max(8, fw * (0.46 - lane * 0.025));
+          const ry = Math.max(12, fh * (0.47 - lane * 0.018));
           ctx.beginPath();
           ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
           ctx.stroke();
         }
-        // Green track infield
-        ctx.fillStyle = '#6e9d4c';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, Math.max(6, fw * 0.30), Math.max(10, fh * 0.33), 0, 0, Math.PI * 2);
-        ctx.fill();
+        // Rectangular green infield inside the oval matching z18 ortho
+        ctx.fillStyle = '#5e8e44';
+        const infW = Math.max(8, fw * 0.54);
+        const infH = Math.max(14, fh * 0.58);
+        ctx.fillRect(cx - infW * 0.5, cy - infH * 0.5, infW, infH);
         ctx.restore();
         continue;
       }
@@ -523,10 +542,30 @@ export class TerrainSystem {
       }
     }
 
-    // 4. Surface parking lots (weathered asphalt + crisp white parking stall stripes)
+    // 4. Surface parking lots + Torrey Pines Gliderport compacted coastal sandstone dirt bluff
     for (const a of campus.areas) {
       if (a.kind !== 'parking' || a.poly.length < 3) continue;
+      let sumX = 0;
+      let sumZ = 0;
+      for (const [px, pz] of a.poly) {
+        sumX += px;
+        sumZ += pz;
+      }
+      const acx = sumX / a.poly.length;
+      const acz = sumZ / a.poly.length;
+      const isGliderportDirt = acx < -900 && acz < -700;
+
       tracePolyOn(ctx, a.poly, size);
+      if (isGliderportDirt) {
+        ctx.fillStyle = '#c8ad80';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(182, 152, 108, 0.55)';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+        fillSplatPoly(a.poly, 'rgb(0, 0, 255)');
+        continue;
+      }
+
       ctx.fillStyle = '#5a616b';
       ctx.fill();
       ctx.strokeStyle = 'rgba(216, 210, 198, 0.55)';
@@ -550,27 +589,44 @@ export class TerrainSystem {
       ctx.restore();
     }
 
-    // 5. Warm architectural campus plazas (Revelle Plaza, Price Center Plaza, Geisel Terrace, Warren Mall)
+    // 5. Warm architectural campus plazas (skipping Geisel flanking grassy slopes)
     for (const a of campus.areas) {
       if (a.kind !== 'plaza' || a.poly.length < 3) continue;
+      const aname = (a.name || '').toLowerCase();
+      if (aname.includes('epstein')) continue;
+
+      ctx.save();
       tracePolyOn(ctx, a.poly, size);
-      ctx.fillStyle = '#dcd0be';
+      ctx.fillStyle = '#c6bba8';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(130, 118, 102, 0.38)';
+      ctx.strokeStyle = 'rgba(130, 118, 102, 0.35)';
       ctx.lineWidth = 2.0;
       ctx.stroke();
       fillSplatPoly(a.poly, 'rgb(0, 255, 0)');
+      ctx.restore();
     }
 
-    // Dedicated clean Geisel Forum & Library Walk ceremonial apron paving
-    const [gx0, gy0] = toPx(-42, -38, size);
-    const [gx1, gy1] = toPx(42, 42, size);
-    ctx.fillStyle = '#ccc2b0';
+    // Dedicated clean Geisel Forum & Library Walk ceremonial apron paving (strictly podium [-34..34] x [-34..36])
+    const [gx0, gy0] = toPx(-34, -34, size);
+    const [gx1, gy1] = toPx(34, 36, size);
+    ctx.fillStyle = '#c4b9a6';
     ctx.fillRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
-    const [sgx0, sgy0] = toPx(-42, -38, splatSize);
-    const [sgx1, sgy1] = toPx(42, 42, splatSize);
+    const [sgx0, sgy0] = toPx(-34, -34, splatSize);
+    const [sgx1, sgy1] = toPx(34, 36, splatSize);
     sCtx.fillStyle = 'rgb(0, 255, 0)';
     sCtx.fillRect(sgx0, sgy0, sgx1 - sgx0, sgy1 - sgy0);
+
+    // Preserve lush green landscaped slopes flanking Geisel's south promenade
+    for (const [lx0, lx1] of [[-46, -11], [11, 46]]) {
+      const [px0, py0] = toPx(lx0, 34, size);
+      const [px1, py1] = toPx(lx1, 74, size);
+      ctx.fillStyle = '#7ba657';
+      ctx.fillRect(px0, py0, px1 - px0, py1 - py0);
+      const [spx0, spy0] = toPx(lx0, 34, splatSize);
+      const [spx1, spy1] = toPx(lx1, 74, splatSize);
+      sCtx.fillStyle = 'rgb(255, 0, 0)';
+      sCtx.fillRect(spx0, spy0, spx1 - spx0, spy1 - spy0);
+    }
 
     // 6. Campus reflecting pools / water features
     for (const a of campus.areas) {
@@ -592,6 +648,10 @@ export class TerrainSystem {
     for (const r of campus.roads) {
       if ((r.kind !== 'footway' && r.kind !== 'service' && r.kind !== 'cycleway') || r.pts.length < 2) {
         continue;
+      }
+      if (r.kind === 'service') {
+        const midPt = r.pts[Math.floor(r.pts.length / 2)];
+        if (midPt[0] < -980 && midPt[1] < -780) continue;
       }
       ctx.beginPath();
       for (let i = 0; i < r.pts.length; i++) {
@@ -768,7 +828,7 @@ export class TerrainSystem {
           vec3 blendedDetail = (dGrass * wGrass + dConcrete * wConcrete + dEarth * wEarth + dSand * wSand) / wTotal;
 
           // Modulate calibrated macro albedo with crisp handcrafted video-game surface detail
-          vec3 detailMul = mix(vec3(1.0), blendedDetail / 0.84, 0.92);
+          vec3 detailMul = mix(vec3(1.0), blendedDetail / 0.88, 0.88);
           float gFine = tNoise(wp * 1.45) - 0.5;
           float gBroad = tNoise(wp * 0.055 - 4.7) - 0.5;
           diffuseColor.rgb *= detailMul * (1.0 + gFine * 0.045 + gBroad * 0.04);
@@ -834,8 +894,8 @@ export class TerrainSystem {
         uShallowColor: { value: new THREE.Color('#278ea3') },
         uSkyHorizon: { value: new THREE.Color('#c8e4f8') },
         uFogColor: { value: new THREE.Color('#b8daf2') },
-        uFogNear: { value: 520 },
-        uFogFar: { value: 3600 },
+        uFogNear: { value: 950 },
+        uFogFar: { value: 4800 },
       },
       vertexShader: /* glsl */ `
         varying vec3 vWorldPos;
@@ -883,17 +943,17 @@ export class TerrainSystem {
           float coastFactor = smoothstep(-1680.0, -1180.0, vWorldPos.x);
           vec3 waterCol = mix(uDeepColor, uShallowColor, coastFactor * 0.86);
 
-          // Multi-band rolling La Jolla Pacific surf & seafoam
-          float zBend = sin(vWorldPos.z * 0.014) * 38.0 + cos(vWorldPos.z * 0.032) * 14.0;
-          float shoreX = vWorldPos.x + zBend;
-          float swellA = sin(shoreX * 0.095 - uTime * 1.45 + sin(vWorldPos.z * 0.025) * 2.0);
-          float swellB = sin(shoreX * 0.16 - uTime * 1.9 + 1.4);
-          float surfBand = smoothstep(-1510.0, -1330.0, shoreX) * (1.0 - smoothstep(-1285.0, -1210.0, shoreX));
-          float foam = (smoothstep(0.42, 0.92, swellA) * 0.72 + smoothstep(0.62, 0.95, swellB) * 0.38) * surfBand;
+          // Multi-band rolling La Jolla Pacific surf & seafoam hugging actual DEM Black's Beach curve
+          float realShoreX = -1405.0 + 108.0 * cos((vWorldPos.z - 340.0) * 0.0021);
+          float shoreDist = vWorldPos.x - realShoreX;
+          float swellA = sin(shoreDist * 0.11 - uTime * 1.45 + sin(vWorldPos.z * 0.018) * 1.4);
+          float swellB = sin(shoreDist * 0.19 - uTime * 1.9 + 1.4);
+          float surfBand = smoothstep(-160.0, -45.0, shoreDist) * (1.0 - smoothstep(10.0, 55.0, shoreDist));
+          float foam = (smoothstep(0.45, 0.92, swellA) * 0.72 + smoothstep(0.64, 0.96, swellB) * 0.36) * surfBand;
           waterCol = mix(waterCol, vec3(0.95, 0.97, 0.99), clamp(foam, 0.0, 0.88));
 
-          // Sky reflection
-          waterCol = mix(waterCol, uSkyHorizon * 0.95, fresnel * 0.62);
+          // Sky reflection (attenuated so coastal deep blue remains rich to the horizon)
+          waterCol = mix(waterCol, uSkyHorizon * 0.92, fresnel * 0.40);
 
           // Sparkling coastal sun path
           vec3 halfVec = normalize(uSunDir + viewDir);

@@ -527,7 +527,7 @@ export class RoadsAndAreasSystem {
       arterial: { hw: 6.5, yOff: 0.05, uvLen: 14.0 },
       campus_road: { hw: 4.1, yOff: 0.055, uvLen: 10.0 },
       service: { hw: 2.0, yOff: 0.045, uvLen: 8.0 },
-      pedestrian: { hw: 3.6, yOff: 0.075, uvLen: 7.0 },
+      pedestrian: { hw: 3.6, yOff: 0.105, uvLen: 7.0 },
       footway: { hw: 1.25, yOff: 0.06, uvLen: 6.0 },
       steps: { hw: 1.6, yOff: 0.06, uvLen: 4.0 },
       cycleway: { hw: 1.45, yOff: 0.07, uvLen: 8.0 },
@@ -542,7 +542,7 @@ export class RoadsAndAreasSystem {
         [1.7, 97],
       ],
       6.1,
-      0.08,
+      0.105,
       terrain,
       2.0,
       7.0,
@@ -559,6 +559,37 @@ export class RoadsAndAreasSystem {
 
       if (r.kind === 'trolley') {
         trolleyTracks.push(r.pts);
+        continue;
+      }
+
+      const midPt = r.pts[Math.floor(r.pts.length / 2)];
+      const [mx, mz] = midPt;
+
+      // Skip OSM steps/bridges inside Geisel Library's sculpted hero podium & approach
+      if ((r.bridge || r.kind === 'steps') && Math.abs(mx) < 36 && mz > -34 && mz < 56) {
+        continue;
+      }
+      // Skip OSM steps/footways/cycleways inside Epstein Family Amphitheater's sculpted bowl
+      if (
+        (r.kind === 'steps' || r.kind === 'footway' || r.kind === 'cycleway') &&
+        Math.hypot(mx - 411, mz - 208) < 42
+      ) {
+        continue;
+      }
+      // Skip bare OSM footways/cycleways overlapping Alexis Smith's Snake Path mosaic
+      if (
+        lname.includes('snake path') ||
+        ((r.kind === 'footway' || r.kind === 'cycleway') &&
+          mx > 50 &&
+          mx < 128 &&
+          mz > -25 &&
+          mz < 13 &&
+          !r.bridge)
+      ) {
+        continue;
+      }
+      // Keep Torrey Pines Gliderport compacted sandstone bluff free of dark paved service loops
+      if (r.kind === 'service' && mx < -980 && mz < -780) {
         continue;
       }
 
@@ -583,13 +614,23 @@ export class RoadsAndAreasSystem {
         continue;
       }
 
-      const midPt = r.pts[Math.floor(r.pts.length / 2)];
-      const distFromGeisel = Math.hypot(midPt[0], midPt[1]);
+      const distFromGeisel = Math.hypot(mx, mz);
       if (r.kind === 'footway' && distFromGeisel > 850) continue;
       if (r.kind === 'service' && distFromGeisel > 1050) continue;
 
-      const effHw = r.kind === 'footway' ? Math.min(1.25, hw) : hw;
-      const geo = buildDrapedRibbon(r.pts, effHw, spec.yOff, terrain, 2.0, spec.uvLen);
+      const isMajorSpine =
+        lname.includes('library walk') ||
+        lname.includes('ridge walk') ||
+        lname.includes('warren mall');
+      const effHw =
+        r.kind === 'footway'
+          ? Math.min(1.25, hw)
+          : r.kind === 'pedestrian' && !isMajorSpine
+            ? Math.min(2.2, hw)
+            : hw;
+      const yOff =
+        r.kind === 'pedestrian' && !lname.includes('library walk') ? 0.068 : spec.yOff;
+      const geo = buildDrapedRibbon(r.pts, effHw, yOff, terrain, 2.0, spec.uvLen);
       if (!geo) continue;
 
       if (r.kind === 'pedestrian' && !lname.includes('library walk')) {
@@ -649,8 +690,8 @@ export class RoadsAndAreasSystem {
         roughness: 0.86,
         metalness: 0.02,
         polygonOffset: true,
-        polygonOffsetFactor: -4,
-        polygonOffsetUnits: -4,
+        polygonOffsetFactor: -6,
+        polygonOffsetUnits: -6,
       }),
       footway: new THREE.MeshStandardMaterial({
         color: '#dcd2c2',
@@ -697,12 +738,12 @@ export class RoadsAndAreasSystem {
         const mesh = new THREE.Mesh(
           mergedPlaza,
           new THREE.MeshStandardMaterial({
-            color: '#d8cebe',
+            color: '#c8bfb0',
             map: textures.groundConcrete,
             roughness: 0.88,
             polygonOffset: true,
-            polygonOffsetFactor: -4,
-            polygonOffsetUnits: -4,
+            polygonOffsetFactor: -3,
+            polygonOffsetUnits: -3,
           }),
         );
         mesh.receiveShadow = true;
@@ -749,13 +790,13 @@ export class RoadsAndAreasSystem {
       }
     }
 
-    this.buildSwayingGrassTufts(areas, terrain);
+    this.buildSwayingGrassTufts(areas, roads, terrain);
   }
 
   /**
-   * Scatters sunlit grass tufts cleanly across UCSD lawns (excluding courts, tracks, parking, and paths).
+   * Scatters delicate sunlit grass blades across UCSD lawns (excluding courts, tracks, parking, and paths).
    */
-  private buildSwayingGrassTufts(areas: CampusArea[], terrain: TerrainSystem): void {
+  private buildSwayingGrassTufts(areas: CampusArea[], roads: CampusRoad[], terrain: TerrainSystem): void {
     const spots: [number, number, number][] = [];
     let seed = 20260412;
     const rand = () => {
@@ -763,7 +804,31 @@ export class RoadsAndAreasSystem {
       return seed / 4294967296;
     };
 
-    const maxTufts = 4800;
+    const excludedPolys = areas
+      .filter((a) => a.poly.length >= 3 && (a.kind === 'plaza' || a.kind === 'parking' || a.kind === 'court' || a.kind === 'track'))
+      .map((a) => a.poly);
+
+    const nearRoadOrPlaza = (x: number, z: number): boolean => {
+      for (const poly of excludedPolys) {
+        if (pointInPoly(x, z, poly)) return true;
+      }
+      for (const r of roads) {
+        if (r.kind === 'trolley' || r.pts.length < 2) continue;
+        const pad = r.kind === 'arterial' ? 7.5 : r.kind === 'pedestrian' ? 5.5 : 3.2;
+        for (let i = 0; i < r.pts.length - 1; i++) {
+          const [ax, az] = r.pts[i];
+          const [bx, bz] = r.pts[i + 1];
+          const dx = bx - ax;
+          const dz = bz - az;
+          const lsq = dx * dx + dz * dz;
+          const t = lsq > 1e-4 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lsq)) : 0;
+          if (Math.hypot(x - (ax + t * dx), z - (az + t * dz)) < pad) return true;
+        }
+      }
+      return false;
+    };
+
+    const maxTufts = 3600;
     for (const a of areas) {
       if (spots.length >= maxTufts) break;
       if (a.kind !== 'lawn' || a.poly.length < 3) continue;
@@ -785,12 +850,13 @@ export class RoadsAndAreasSystem {
       if (Math.hypot(cx, cz) > 850) continue;
 
       const boxArea = (maxX - minX) * (maxZ - minZ);
-      const target = Math.min(180, Math.max(12, Math.floor(boxArea / 75)));
+      const target = Math.min(140, Math.max(8, Math.floor(boxArea / 95)));
       let placed = 0;
       for (let tries = 0; tries < target * 3 && placed < target && spots.length < maxTufts; tries++) {
         const tx = minX + rand() * (maxX - minX);
         const tz = minZ + rand() * (maxZ - minZ);
         if (!pointInPoly(tx, tz, a.poly)) continue;
+        if (nearRoadOrPlaza(tx, tz)) continue;
         const ty = terrain.getGroundHeight(tx, tz);
         spots.push([tx, ty, tz]);
         placed++;
@@ -802,14 +868,14 @@ export class RoadsAndAreasSystem {
     const blades: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 3; i++) {
       const ang = (i / 3) * Math.PI + 0.25;
-      const b = new THREE.PlaneGeometry(0.52, 0.32, 1, 2);
+      const b = new THREE.PlaneGeometry(0.28, 0.18, 1, 2);
       const pos = b.attributes.position;
       for (let v = 0; v < pos.count; v++) {
         const y = pos.getY(v);
-        const hNorm = (y + 0.16) / 0.32;
-        pos.setX(v, pos.getX(v) * (1.0 - hNorm * 0.72));
-        pos.setY(v, hNorm * 0.32);
-        pos.setZ(v, hNorm * hNorm * 0.08);
+        const hNorm = (y + 0.09) / 0.18;
+        pos.setX(v, pos.getX(v) * (1.0 - hNorm * 0.82));
+        pos.setY(v, hNorm * 0.18);
+        pos.setZ(v, hNorm * hNorm * 0.05);
       }
       b.rotateY(ang);
       b.computeVertexNormals();
@@ -819,7 +885,7 @@ export class RoadsAndAreasSystem {
     blades.forEach((g) => g.dispose());
 
     const mat = new THREE.MeshStandardMaterial({
-      color: '#679447',
+      color: '#79a554',
       roughness: 0.96,
       metalness: 0.0,
       envMapIntensity: 0.1,
@@ -839,9 +905,9 @@ export class RoadsAndAreasSystem {
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          vBladeH = clamp(position.y / 0.32, 0.0, 1.0);
+          vBladeH = clamp(position.y / 0.18, 0.0, 1.0);
           vec4 instPos = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-          float sway = sin(uTime * 1.85 + instPos.x * 0.18 + instPos.z * 0.14) * 0.08;
+          float sway = sin(uTime * 1.85 + instPos.x * 0.18 + instPos.z * 0.14) * 0.05;
           transformed.x += sway * vBladeH * vBladeH;
           transformed.z += sway * 0.45 * vBladeH * vBladeH;`,
         );

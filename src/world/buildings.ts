@@ -97,13 +97,150 @@ const STYLE_DEFAULT_APPEARANCE: Record<
     roof: '#b9b4aa',
   },
   hospital_tower: {
-    wall: '#dfe2e5',
-    trim: '#c8cdd2',
+    wall: '#eceff2',
+    trim: '#d2d8de',
     accent: '#99a5b2',
-    glass: '#385675',
+    glass: '#3b6482',
     roof: '#cfd3d7',
   },
+  salk_kahn: {
+    wall: '#d8d0c2',
+    trim: '#c4baa8',
+    accent: '#9c7146',
+    glass: '#2b3944',
+    roof: '#cbc2b2',
+  },
+  price_stucco: {
+    wall: '#d8c29e',
+    trim: '#e4d6be',
+    accent: '#b86649',
+    glass: '#35546e',
+    roof: '#cbbba0',
+  },
+  glass_pavilion: {
+    wall: '#e4e6e8',
+    trim: '#cfd4d8',
+    accent: '#b6834e',
+    glass: '#3c617d',
+    roof: '#d4d8dc',
+  },
+  brf_louver_lab: {
+    wall: '#e6eaed',
+    trim: '#d0d6dc',
+    accent: '#f0f2f4',
+    glass: '#365d78',
+    roof: '#cfd5da',
+  },
+  sixth_ntplln: {
+    wall: '#e6dfd3',
+    trim: '#cfc6b8',
+    accent: '#b4744e',
+    glass: '#375870',
+    roof: '#d2cbc0',
+  },
+  eighth_tdlln: {
+    wall: '#e5ddd0',
+    trim: '#d0c6b6',
+    accent: '#92989e',
+    glass: '#35536b',
+    roof: '#d0c8b8',
+  },
+  marshall_rwn: {
+    wall: '#d8aa8d',
+    trim: '#e6ded2',
+    accent: '#b56e4c',
+    glass: '#334d63',
+    roof: '#cfc6b8',
+  },
+  seventh_village: {
+    wall: '#e5e3dc',
+    trim: '#d0cec6',
+    accent: '#8c6448',
+    glass: '#35566e',
+    roof: '#d2d0c8',
+  },
+  revelle_fleet_dorm: {
+    wall: '#ddd7ca',
+    trim: '#c4bdb0',
+    accent: '#8a7a68',
+    glass: '#334b61',
+    roof: '#cbc4b6',
+  },
+  performing_arts: {
+    wall: '#d2ccc2',
+    trim: '#525860',
+    accent: '#9c7450',
+    glass: '#334c63',
+    roof: '#c2beb5',
+  },
 };
+
+function appendSalkKahnTowers(
+  poly: [number, number][],
+  baseH: number,
+  topY: number,
+  wallColor: THREE.Color,
+  teakColor: THREE.Color,
+  positions: number[],
+  normals: number[],
+  uvs: number[],
+  colors: number[],
+): void {
+  // Identify which wing (North or South) by centroid Z relative to River of Life at z = -660.7
+  let cz = 0;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const [px, pz] of poly) {
+    cz += pz;
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (pz < minZ) minZ = pz;
+    if (pz > maxZ) maxZ = pz;
+  }
+  cz /= poly.length;
+  const isNorthWing = cz < -660.7;
+  const plazaEdgeZ = isNorthWing ? maxZ : minZ;
+  const dirToPlaza = isNorthWing ? 1 : -1;
+  const totalH = topY - baseH;
+  if (totalH < 8 || maxX - minX < 35) return;
+
+  const concreteCol = wallColor.clone().multiplyScalar(0.98);
+  const darkConcreteCol = wallColor.clone().multiplyScalar(0.84);
+  const woodCol = teakColor.clone();
+
+  // 5 iconic Louis Kahn study towers per wing along the travertine plaza edge
+  const count = 5;
+  const span = (maxX - minX) * 0.84;
+  const startX = minX + (maxX - minX) * 0.08;
+
+  for (let i = 0; i < count; i++) {
+    const tx = startX + (i + 0.5) * (span / count);
+    const tz = plazaEdgeZ + dirToPlaza * 2.4;
+
+    // Ground-floor open structural concrete pier
+    const pierH = 4.2;
+    appendBoxColored(tx, baseH + pierH * 0.5, tz, 4.4, pierH, 4.2, darkConcreteCol, positions, normals, uvs, colors);
+
+    // Upper stacked study boxes (3 stories) with crisp concrete outer frame & recessed teak wood shutter core
+    const towerH = totalH - pierH;
+    const levels = 3;
+    const lvlH = towerH / levels;
+    for (let lv = 0; lv < levels; lv++) {
+      const ly = baseH + pierH + (lv + 0.5) * lvlH;
+      // Concrete floor/ceiling slabs & vertical concrete frame wall on East (+X) and outer sides
+      appendBoxColored(tx, ly - lvlH * 0.44, tz, 5.2, 0.48, 4.8, concreteCol, positions, normals, uvs, colors);
+      appendBoxColored(tx, ly + lvlH * 0.44, tz, 5.2, 0.48, 4.8, concreteCol, positions, normals, uvs, colors);
+      appendBoxColored(tx + 1.5, ly, tz, 2.0, lvlH - 0.5, 4.6, concreteCol, positions, normals, uvs, colors);
+      appendBoxColored(tx, ly, tz - dirToPlaza * 1.9, 5.0, lvlH - 0.5, 0.9, concreteCol, positions, normals, uvs, colors);
+      // Recessed warm honey-teak shutter panel facing West (-X) and Plaza
+      appendBoxColored(tx - 0.65, ly, tz + dirToPlaza * 0.25, 3.3, lvlH - 1.0, 3.8, woodCol, positions, normals, uvs, colors);
+    }
+    // Crisp top coping slab
+    appendBoxColored(tx, topY + 0.2, tz, 5.4, 0.45, 5.0, concreteCol, positions, normals, uvs, colors);
+  }
+}
 
 function appendBrutalistFins(
   poly: [number, number][],
@@ -247,10 +384,10 @@ float ucsdAnyGlass = 0.0;
   ucsdAnyGlass = glassW;
   vec3 opW = opaqueSum > 0.001 ? mRgb * (1.0 - glassW) / opaqueSum : vec3(0.0);
 
-  vec3 semTint = vWallColor * opW.r + vTrimColor * opW.g + vAccentColor * opW.b + (vGlassColor * 1.85 + vec3(0.036, 0.058, 0.086)) * glassW;
+  vec3 semTint = vWallColor * opW.r + vTrimColor * opW.g + vAccentColor * opW.b + (vGlassColor * 1.04 + vec3(0.012, 0.020, 0.030)) * glassW;
 
-  // Normalize neutral-luminance concrete/stucco texture brightness while boosting glass depth contrast
-  float texLift = mix(1.26, 3.3, glassW);
+  // Normalize neutral-luminance concrete/stucco texture brightness while keeping glass deep and reflective
+  float texLift = mix(1.16, 1.42, glassW);
   float n1 = ucsdNoise21(vFacWorldPos.xz * 0.09 + vec2(vFacWorldPos.y * 0.14, vFacadeMeta.w * 19.0));
   float n2 = ucsdNoise21(vFacWorldPos.xy * 0.28 + vFacWorldPos.zy * 0.28);
   float macroVar = mix(0.955 + (n1 * 0.65 + n2 * 0.35) * 0.09, 1.0, glassW);
@@ -286,7 +423,7 @@ float ucsdAnyGlass = 0.0;
     } else {
       // Recessed dark storefront/lobby glass bay
       float lobbyDepth = mix(0.65, 1.05, smoothstep(0.44, 3.45, h));
-      facadeCol = (vGlassColor * 1.65 + vec3(0.026, 0.040, 0.058)) * lobbyDepth;
+      facadeCol = (vGlassColor * 1.28 + vec3(0.016, 0.026, 0.038)) * lobbyDepth;
       ucsdGfGlass = 1.0;
       ucsdAnyGlass = 1.0;
     }
@@ -314,7 +451,7 @@ if (ucsdInLobby > 0.5) {
         `#include <emissivemap_fragment>
 if (ucsdAnyGlass > 0.05) {
   float glassFresnel = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.1);
-  totalEmissiveRadiance += vec3(0.18, 0.25, 0.33) * (0.04 + 0.22 * glassFresnel) * ucsdAnyGlass;
+  totalEmissiveRadiance += vec3(0.15, 0.22, 0.28) * (0.02 + 0.14 * glassFresnel) * ucsdAnyGlass;
 }`,
       );
   };
@@ -518,6 +655,16 @@ export class BuildingSystem {
       athletic_arena: [],
       parking_deck: [],
       hospital_tower: [],
+      salk_kahn: [],
+      price_stucco: [],
+      glass_pavilion: [],
+      brf_louver_lab: [],
+      sixth_ntplln: [],
+      eighth_tdlln: [],
+      marshall_rwn: [],
+      seventh_village: [],
+      revelle_fleet_dorm: [],
+      performing_arts: [],
     };
     const roofPositions: number[] = [];
     const roofNormals: number[] = [];
@@ -738,17 +885,27 @@ export class BuildingSystem {
       const uScale =
         b.style === 'la_jolla_home'
           ? 10.5
-          : b.style === 'lln_modern' || b.style === 'lab_curtainwall' || b.style === 'hospital_tower'
-            ? 18.0
-            : b.style === 'athletic_arena'
-              ? 18.5
-              : 15.8;
+          : b.style === 'salk_kahn'
+            ? 20.0
+            : b.style === 'lln_modern' ||
+                b.style === 'lab_curtainwall' ||
+                b.style === 'hospital_tower' ||
+                b.style === 'glass_pavilion' ||
+                b.style === 'brf_louver_lab' ||
+                b.style === 'eighth_tdlln' ||
+                b.style === 'marshall_rwn'
+              ? 18.0
+              : b.style === 'athletic_arena'
+                ? 18.5
+                : 15.8;
       const vScale =
         b.style === 'la_jolla_home'
           ? 7.4
           : b.style === 'athletic_arena'
             ? 15.6
-            : 14.8;
+            : b.style === 'salk_kahn'
+              ? 16.0
+              : 14.8;
       const uOffset = hash * 1.43;
 
       const bw = maxX - minX;
@@ -837,41 +994,96 @@ export class BuildingSystem {
         );
       }
 
-      // 3D architectural sun-brows, floor belt courses & protruding brutalist vertical concrete fins
-      if (b.poly.length <= 24 && bw * bd > 320 && b.style !== 'la_jolla_home' && b.style !== 'parking_deck') {
-        if (
+      // 3D architectural sun-brows, floor belt courses, Salk Kahn study towers & protruding brutalist fins
+      if (b.style === 'salk_kahn' && b.height >= 12.0) {
+        appendSalkKahnTowers(
+          b.poly,
+          maxGround,
+          topY,
+          wallCol,
+          accentCol,
+          roofPositions,
+          roofNormals,
+          roofUvs,
+          roofColors,
+        );
+      } else if (b.poly.length <= 24 && bw * bd > 320 && b.style !== 'la_jolla_home' && b.style !== 'parking_deck') {
+        if (b.style === 'brf_louver_lab') {
+          for (let ly = maxGround + 3.6; ly < topY - 1.6; ly += 3.6) {
+            appendBandLedges(b.poly, ly, 0.36, 1.05, accentCol, roofPositions, roofNormals, roofUvs, roofColors);
+          }
+        } else if (b.style === 'glass_pavilion' || b.style === 'performing_arts') {
+          appendParapetCoping(b.poly, topY, 0.55, 1.35, b.style === 'glass_pavilion' ? accentCol : copingCol, roofPositions, roofNormals, roofUvs, roofColors);
+          if (b.height >= 11.0) {
+            appendBandLedges(b.poly, maxGround + 4.1, 0.42, 0.88, copingCol, roofPositions, roofNormals, roofUvs, roofColors);
+          }
+        } else if (
           b.height >= 12.0 &&
           (b.style === 'plaza_stucco_glass' ||
             b.style === 'lln_modern' ||
             b.style === 'lab_curtainwall' ||
             b.style === 'engineering_concrete' ||
-            b.style === 'hospital_tower')
+            b.style === 'hospital_tower' ||
+            b.style === 'sixth_ntplln' ||
+            b.style === 'seventh_village')
         ) {
           appendBandLedges(b.poly, maxGround + 3.85, 0.45, 0.72, copingCol, roofPositions, roofNormals, roofUvs, roofColors);
           if (b.style === 'engineering_concrete' || b.style === 'hospital_tower') {
             for (let ly = maxGround + 7.6; ly < topY - 2.0; ly += 3.8) {
-              appendBandLedges(b.poly, ly, 0.34, 0.55, copingCol, roofPositions, roofNormals, roofUvs, roofColors);
+              appendBandLedges(b.poly, ly, 0.36, b.style === 'hospital_tower' ? 0.78 : 0.55, copingCol, roofPositions, roofNormals, roofUvs, roofColors);
             }
           }
-        } else if (b.style === 'brutalist_fins' && b.height >= 12.5) {
+        } else if (
+          (b.style === 'brutalist_fins' ||
+            b.style === 'revelle_fleet_dorm' ||
+            b.style === 'marshall_rwn' ||
+            b.style === 'eighth_tdlln') &&
+          b.height >= 11.5
+        ) {
           for (let ly = maxGround + 7.4; ly < topY - 2.0; ly += 7.4) {
-            appendBandLedges(b.poly, ly, 0.52, 0.78, copingCol.clone().multiplyScalar(0.94), roofPositions, roofNormals, roofUvs, roofColors);
+            appendBandLedges(b.poly, ly, 0.48, 0.76, copingCol.clone().multiplyScalar(0.95), roofPositions, roofNormals, roofUvs, roofColors);
           }
-          if (b.height >= 16.0) {
+          if (b.height >= 14.0) {
             appendBrutalistFins(b.poly, maxGround + 3.8, topY, wallCol, roofPositions, roofNormals, roofUvs, roofColors);
           }
         }
       }
 
-      // RIMAC Arena signature curved silver barrel-vault steel roof
+      // RIMAC Arena signature curved silver barrel-vault steel roof oriented along true polygon principal axis
       if (b.roof === 'vault' || bName.includes('rimac arena')) {
-        const rx = bw * 0.42;
-        const rz = bd * 0.42;
-        const vault = new THREE.CylinderGeometry(Math.min(rx, rz), Math.min(rx, rz), Math.max(bw, bd) * 0.84, 18, 1, false, 0, Math.PI);
+        let bestLenSq = 0;
+        let vaultYaw = 0;
+        for (let vi = 0; vi < b.poly.length; vi++) {
+          const [ax, az] = b.poly[vi];
+          const [bx, bz] = b.poly[(vi + 1) % b.poly.length];
+          const dx = bx - ax;
+          const dz = bz - az;
+          const lsq = dx * dx + dz * dz;
+          if (lsq > bestLenSq) {
+            bestLenSq = lsq;
+            vaultYaw = Math.atan2(dx, dz);
+          }
+        }
+        const cosA = Math.cos(vaultYaw);
+        const sinA = Math.sin(vaultYaw);
+        let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+        for (const [px, pz] of b.poly) {
+          const rx = px - cx;
+          const rz = pz - cz;
+          const u = rx * sinA + rz * cosA;
+          const v = rx * cosA - rz * sinA;
+          if (u < minU) minU = u;
+          if (u > maxU) maxU = u;
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+        const majorSpan = Math.max(20, (maxU - minU) * 0.78);
+        const minorSpan = Math.max(16, (maxV - minV) * 0.44);
+        const vault = new THREE.CylinderGeometry(minorSpan, minorSpan, majorSpan, 20, 1, false, 0, Math.PI);
         vault.rotateZ(Math.PI / 2);
-        if (bd > bw) vault.rotateY(Math.PI / 2);
-        vault.scale(1, 0.24, 1);
-        vault.translate(cx, topY - 0.4, cz);
+        vault.rotateY(vaultYaw);
+        vault.scale(1, 0.22, 1);
+        vault.translate(cx, topY - 0.35, cz);
         rimacVaultGeos.push(vault);
       }
 

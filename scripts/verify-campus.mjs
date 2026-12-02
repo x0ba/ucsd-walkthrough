@@ -105,11 +105,25 @@ try {
       const u = window.__ucsd;
       const jGround = u.terrain.getGroundHeight(216.3, -55.3);
       const jTop = u.buildings.getBuildingTopY('jacobs hall');
+      const blockedSpawns = [];
+      for (const p of (u.stuart?.pieces || [])) {
+        if (u.buildings.isInsideAnyBuilding(p.spawnX, p.spawnZ, 0.5)) {
+          blockedSpawns.push('stuart:' + p.id);
+        }
+      }
+      for (const z of (u.zones || [])) {
+        if (u.buildings.isInsideAnyBuilding(z.spawnX, z.spawnZ, 0.5)) {
+          blockedSpawns.push('zone:' + z.id);
+        }
+      }
       return {
         hasAerialGround: u.terrain.hasAerialGround,
         geiselForumBlocked: u.buildings.isInsideAnyBuilding(0, 28, 0.5),
         epsteinBlocked: u.buildings.isInsideAnyBuilding(410, 207, 0.5),
         jacobsRelHeight: jTop !== null ? +(jTop - jGround).toFixed(1) : null,
+        stuartCount: u.stuart?.pieces?.length ?? 0,
+        zonesCount: u.zones?.length ?? 0,
+        blockedSpawns,
       };
     })()`,
     returnByValue: true,
@@ -146,17 +160,17 @@ try {
     false,
   );
 
-  // 2. Geisel aerial view showing 16 flared piers, waffle overhang, terrain & Eucalyptus grove
+  // 2. Geisel aerial view showing H-penthouse, 16 flared piers, Snake Path & Garden of Eden
   await shot(
     '02-geisel-aerial',
-    `window.__ucsd.teleport(58, 78, 0.62);
+    `window.__ucsd.teleport(95, 58, 0.85);
      window.__ucsd.player.mode = 'glide';
      window.__ucsd.player.position.y += 28;
-     window.__ucsd.cameraSys.pitch = 0.25;
+     window.__ucsd.cameraSys.pitch = 0.28;
      window.__ucsd.cameraSys.snapToGame(window.__ucsd.player, window.__ucsd.terrain);`,
   );
 
-  // 3. Library Walk, Price Center Plaza, Fountain, King Triton, Spin scooters, Monument sign
+  // 3. Library Walk, Price Center warm masonry, Cascading Granite Fountain & King Triton
   await shot(
     '03-library-walk-price',
     `window.__ucsd.player.mode = 'walk';
@@ -164,51 +178,59 @@ try {
      window.__ucsd.teleport(3.5, 195, -0.52);`,
   );
 
-  // 4. Sun God Lawn with procedural video-game grass & sculpted mosaic Sun God
+  // 4. Sun God Lawn with upgraded helical vines, grounded trees & Muir brutalist concrete
   await shot(
     '04-sun-god',
     `window.__ucsd.cameraSys.pitch = -0.06;
      window.__ucsd.teleport(-182, 300, 0.72);`,
   );
 
-  // 5. Warren Mall showing Jacobs Hall + Fallen Star + Vices & Virtues
+  // 5. Warren Mall showing Jacobs Hall fluted concrete + Fallen Star SW cantilever + Bear
   await shot(
     '05-warren-fallen-star',
     `window.__ucsd.cameraSys.pitch = -0.18;
      window.__ucsd.teleport(176, 8, -0.82);`,
   );
 
-  // 6. Unified twin-track Blue Line viaduct, Trolley Station, DIB (18.5m) & Epstein Amphitheater
+  // 6. Fixed hollow terraced Epstein Amphitheater, 3-car Siemens S700 Trolley & DIB
   await shot(
     '06-trolley-epstein',
     `window.__ucsd.player.mode = 'glide';
-     window.__ucsd.teleport(382, 292, -0.82);
-     window.__ucsd.player.position.y += 16;
-     window.__ucsd.cameraSys.pitch = 0.16;
+     window.__ucsd.teleport(382, 272, -1.08);
+     window.__ucsd.player.position.y += 24;
+     window.__ucsd.cameraSys.pitch = 0.24;
      window.__ucsd.cameraSys.snapToGame(window.__ucsd.player, window.__ucsd.terrain);`,
   );
 
-  // 7. Revelle Plaza Fountain, Urey Hall cerulean tile accents & La Jolla Project
+  // 7. Revelle Plaza Fountain, Urey Hall cerulean tile bands & 60m What Hath God Wrought tower
   await shot(
     '07-revelle-fountain',
     `window.__ucsd.player.mode = 'walk';
-     window.__ucsd.cameraSys.pitch = 0.02;
-     window.__ucsd.teleport(-302, 708, 2.35);`,
+     window.__ucsd.cameraSys.pitch = -0.04;
+     window.__ucsd.teleport(-280, 738, 0.65);`,
   );
 
-  // 8. RIMAC Arena metallic barrel vault & RIMAC Field soccer pitch + goals
+  // 8. RIMAC Arena oriented barrel vault, single-lined RIMAC Field & Triton Track stadium
   await shot(
-    '08-rimac-canyonview',
+    '08-rimac-track',
     `window.__ucsd.player.mode = 'glide';
-     window.__ucsd.teleport(-135, -590, 0.65);
-     window.__ucsd.player.position.y += 18;
-     window.__ucsd.cameraSys.pitch = 0.22;
+     window.__ucsd.teleport(-120, -680, 0.42);
+     window.__ucsd.player.position.y += 28;
+     window.__ucsd.cameraSys.pitch = 0.24;
      window.__ucsd.cameraSys.snapToGame(window.__ucsd.player, window.__ucsd.terrain);`,
   );
 
-  // 9. Torrey Pines Gliderport bluffs, beach sand, Pacific surf & gliders
+  // 9. Salk Institute twin brutalist wings, travertine plaza & River of Life toward the Pacific
   await shot(
-    '09-coast-gliderport',
+    '09-salk-institute',
+    `window.__ucsd.player.mode = 'walk';
+     window.__ucsd.cameraSys.pitch = 0.02;
+     window.__ucsd.teleport(-756, -660.7, Math.PI / 2);`,
+  );
+
+  // 10. Torrey Pines Gliderport compacted sandstone dirt bluff, sailplanes, cliffs & surf
+  await shot(
+    '10-coast-gliderport',
     `window.__ucsd.player.mode = 'glide';
      window.__ucsd.teleport(-1080, -900, 1.05);
      window.__ucsd.player.position.y += 24;
@@ -216,9 +238,17 @@ try {
      window.__ucsd.cameraSys.snapToGame(window.__ucsd.player, window.__ucsd.terrain);`,
   );
 
-  // 10. Triton Night: glowing Geisel lantern + Vices & Virtues neon frieze
+  // 11. Eighth College towers, Red Shoe & La Jolla Project at exact OSM locations
   await shot(
-    '10-night-vices-geisel',
+    '11-eighth-redshoe',
+    `window.__ucsd.player.mode = 'walk';
+     window.__ucsd.cameraSys.pitch = -0.05;
+     window.__ucsd.teleport(-456, 1110, 2.32);`,
+  );
+
+  // 12. Triton Night: sparse lit windows, glowing Geisel lantern, Vices & Virtues + Morse beacon
+  await shot(
+    '12-night-vices-geisel',
     `window.__ucsd.setPreset('night');
      window.__ucsd.player.mode = 'glide';
      window.__ucsd.teleport(195, 72, -0.92);
@@ -237,6 +267,7 @@ try {
     checks?.hasAerialGround !== false ||
     checks?.geiselForumBlocked ||
     checks?.epsteinBlocked ||
+    (checks?.blockedSpawns?.length ?? 0) > 0 ||
     runtimeErrors.length ||
     consoleErrors.length ||
     failedRequests.length

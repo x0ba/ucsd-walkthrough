@@ -874,8 +874,12 @@ def resolve_building_appearance(
         return _make_appearance("la_jolla_home", w, tr, ac, "#232e38", False)
 
     # --- 3. Photo-Verified Specific UCSD Campus Icons ---
+    if not name and -860 <= cx <= -750 and -725 <= cz <= -600 and height > 12:
+        return _make_appearance("brutalist_fins", "#d6cec0", "#bfb5a4", "#8c6544", "#24313d", False)
     if "price center" in name:
-        return _make_appearance("plaza_stucco_glass", "#d2cab6", "#c2b8a3", "#999284", "#202c36", True)
+        return _make_appearance("plaza_stucco_glass", "#d8c6a8", "#c4b092", "#9e6248", "#25394c", True)
+    if "design & innovation" in name:
+        return _make_appearance("lln_modern", "#4c5259", "#343940", "#b67c46", "#294154", True)
     if "student services" in name:
         return _make_appearance("plaza_stucco_glass", "#cac7c0", "#b4b1aa", "#8c8578", "#212d38", True)
     if "center hall" in name:
@@ -888,15 +892,15 @@ def resolve_building_appearance(
         return _make_appearance("plaza_stucco_glass", "#d0c8ba", "#b5aea0", "#8f877b", "#202b35", True)
 
     if "jacobs hall" in name:
-        return _make_appearance("engineering_concrete", "#d4cbb8", "#c2b8a4", "#a89d8a", "#1e2831", True)
+        return _make_appearance("engineering_concrete", "#d4c8b2", "#bfb29b", "#a86b4c", "#1e2a36", True)
     if "engineering ii" in name or "magnetic recording" in name:
-        return _make_appearance("engineering_concrete", "#d2c6b2", "#b7a892", "#9c8c77", "#1f2933", True)
+        return _make_appearance("engineering_concrete", "#d4c8b2", "#bfb29b", "#a86b4c", "#1e2a36", True)
     if "computer science" in name:
-        return _make_appearance("engineering_concrete", "#c9c2b2", "#b1a998", "#9e6d57", "#202b35", True)
+        return _make_appearance("engineering_concrete", "#d4c8b2", "#bfb29b", "#a86b4c", "#1e2a36", True)
     if "structural" in name or "high bay" in name:
-        return _make_appearance("engineering_concrete", "#c7c1b7", "#afa99f", "#a86a52", "#212c36", True)
+        return _make_appearance("engineering_concrete", "#d4c8b2", "#bfb29b", "#a86b4c", "#1e2a36", True)
     if "bioengineering" in name:
-        return _make_appearance("engineering_concrete", "#d1cabd", "#b6afa2", "#8f9599", "#212f3b", True)
+        return _make_appearance("engineering_concrete", "#d4c8b2", "#bfb29b", "#a86b4c", "#1e2a36", True)
 
     if "franklin antonio" in name:
         return _make_appearance("lab_curtainwall", "#dcd3c6", "#c7bdb0", "#b89c78", "#22313e", True)
@@ -929,7 +933,7 @@ def resolve_building_appearance(
         or (-565 <= cx <= -255 and -640 <= cz <= -340 and "pangea" not in name and "supercomputer" not in name and "rimac" not in name)
     ):
         w = osm_wall if osm_wall else "#d3c4ae"
-        return _make_appearance("erc_coastal_stucco", w, "#e3dacb", "#b0866a", "#232f3a", True)
+        return _make_appearance("erc_coastal_stucco", w if osm_wall else "#d9c2a3", "#ece1cf", "#b56a49", "#232f3a", True)
 
     # Ridge Walk North / Marshall LLN & Pepper Canyon West
     if any(k in name for k in ("alianza", "umoja", "coalition", "ridge walk", "pepper canyon west")) or (-320 <= cx <= -185 and -230 <= cz <= -20):
@@ -949,19 +953,17 @@ def resolve_building_appearance(
 
     # Muir College Brutalist Concrete Icons
     if (
-        any(k in name for k in ("applied physics", "peterson", "mandeville", "solis", "tioga", "tenaya", "tamarack", "tuolumne", "muir", "sequoyah", "humanities and social", "student center", "biology"))
+        any(k in name for k in ("applied physics", "peterson", "mandeville", "solis", "tioga", "tenaya", "tamarack", "tuolumne", "muir", "sequoyah", "humanities and social", "humanities & social", "student center", "biology"))
         or (-560 <= cx <= -170 and 185 <= cz <= 465 and "gym" not in name and "sun god" not in name)
     ):
-        w = "#ccc6b8" if "solis" in name else "#c1c3c0" if "peterson" in name else "#c4beb5"
-        return _make_appearance("brutalist_fins", w, _scale_hex(w, 0.88), "#8f877b", "#1b242c", True)
+        return _make_appearance("brutalist_fins", "#c8c2b7", "#b0a99d", "#8e877c", "#1f2933", True)
 
     # Revelle College Mid-Century Modern Concrete & Cognitive Science
     if (
         any(k in name for k in ("revelle", "york", "urey", "mayer", "bonner", "pacific hall", "galbraith", "argo", "blake", "fleet", "atlantis", "galileo", "kepler", "challenger", "discovery", "beagle", "cognitive", "social sciences research"))
         or (-530 <= cx <= -175 and 500 <= cz <= 860)
     ):
-        w = "#cdccc9" if "argo" in name else "#d9d7ce" if "cognitive" in name else "#d5d2c9"
-        return _make_appearance("revelle_modern", w, _scale_hex(w, 0.87), "#858a8e", "#1e2933", True)
+        return _make_appearance("revelle_modern", "#dbd6cb", "#c2bdb2", "#3b8fa3", "#223444", True)
 
     # Seventh College & Village West
     if "seventh" in name or "village west" in name or (-560 <= cx <= -260 and -960 <= cz <= -640):
@@ -1984,6 +1986,22 @@ def extract_landmarks(
         "epstein": find_centroid(lambda n, _: "epstein family amphitheater" in n) or [411.0, 208.0],
         "trolleyStation": trolley_station,
         "trolleyHeading": trolley_heading,
+        "revelleFountain": find_centroid(lambda n, _: "revelle plaza fountain" in n) or [-299.1, 716.4],
+        "kingTriton": find_centroid(lambda n, _: n == "triton") or [134.9, 199.7],
+        "laJollaProject": find_centroid(lambda n, _: "la jolla project" in n) or [-246.6, 925.4],
+        "vicesVirtues": find_centroid(lambda n, _: "vices and virtues" in n) or [247.1, 49.0],
+        "whatHathGodWrought": find_centroid(lambda n, _: "what hath god wrought" in n) or [-294.9, 610.7],
+        "redShoe": find_centroid(lambda n, _: "red shoe" in n) or [-469.9, 1122.9],
+        "greenTable": find_centroid(lambda n, _: "green table" in n) or [-420.8, 283.0],
+        "singingTree": find_centroid(lambda n, _: "singing tree" in n) or [-113.5, 136.3],
+        "talkingTree": find_centroid(lambda n, _: "talking tree" in n) or [-41.3, 143.3],
+        "standing": find_centroid(lambda n, _: n == "standing") or [174.3, 632.0],
+        "unda": find_centroid(lambda n, _: n == "unda") or [-348.0, -585.0],
+        "kahnop": find_centroid(lambda n, _: "kahnop" in n) or [438.2, 258.2],
+        "sojournerTruth": find_centroid(lambda n, _: "sojourner truth" in n) or [-284.8, -34.9],
+        "revelleAnchor": find_centroid(lambda n, _: "revelle anchor" in n) or [-421.9, 753.8],
+        "salkPlaza": [-809.5, -660.7],
+        "tritonTrack": find_centroid(lambda n, _: "triton track and field" in n) or [-187.8, -966.3],
         "colleges": colleges,
         "libraryWalkPts": library_walk_pts,
     }

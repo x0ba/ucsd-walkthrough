@@ -401,6 +401,8 @@ async function boot(): Promise<void> {
     buildings,
     camera,
     cameraSys,
+    zones,
+    stuart,
     mpClient,
     remotePlayers,
     setPreset,
@@ -432,6 +434,7 @@ async function boot(): Promise<void> {
       cameraSys.updateCustomizer(dt, camera, player, customizerYaw);
     } else {
       const canMove = !hud.isMapOpen && !isTypingInInput();
+      character.group.visible = cameraSys.perspective === 'third';
       player.update(dt, canMove, terrain, buildings, character);
       cameraSys.updateInGame(dt, camera, player, terrain);
 

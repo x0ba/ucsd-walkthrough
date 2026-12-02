@@ -45,7 +45,7 @@ const PRESETS: Record<Exclude<TimePreset, 'live'>, AtmosphereState> = {
     fog: new THREE.Color('#cde6f7'),
     fogDensity: 0.00028,
     sunColor: new THREE.Color('#fff6e3'),
-    sunIntensity: 2.55,
+    sunIntensity: 2.4,
     hemiSky: new THREE.Color('#c6e3ff'),
     hemiGround: new THREE.Color('#9c917b'),
     hemiIntensity: 1.06,
@@ -58,7 +58,7 @@ const PRESETS: Record<Exclude<TimePreset, 'live'>, AtmosphereState> = {
     oceanShallow: new THREE.Color('#2292ad'),
     bloomStrength: 0.16,
     bloomThreshold: 0.96,
-    exposure: 1.02,
+    exposure: 0.98,
   },
   golden: {
     zenith: new THREE.Color('#244782'),
@@ -486,7 +486,7 @@ export class AtmosphereSystem {
     this.scene.environmentIntensity = THREE.MathUtils.lerp(0.88, 0.14, s.nightFactor);
 
     const glowLevel = Math.pow(Math.max(0, (s.nightFactor - 0.28) / 0.72), 1.25);
-    const bldgGlow = glowLevel * 1.15;
+    const bldgGlow = glowLevel * 0.82;
     for (const mat of buildings.materials) {
       mat.emissiveIntensity = bldgGlow;
     }
