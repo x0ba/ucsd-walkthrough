@@ -148,6 +148,8 @@ export class AtmosphereSystem {
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
+  private pmrem: THREE.PMREMGenerator | null = null;
+  private envRT: THREE.WebGLRenderTarget | null = null;
   private scene: THREE.Scene;
 
   preset: TimePreset = 'noon';
@@ -303,9 +305,15 @@ export class AtmosphereSystem {
     this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(4800, 36, 24), this.skyMaterial);
     scene.add(this.skyMesh);
 
-    // Subtle procedural sky reflection environment for realistic coastal glass reflections
+    // Procedural coastal sky reflection environment for realistic architectural glass
     if (renderer) {
-      this.setupSkyEnvironment(renderer, scene);
+      this.pmrem = new THREE.PMREMGenerator(renderer);
+      const initSun = new THREE.Vector3(
+        Math.cos(PRESETS.noon.sunElevation) * Math.cos(PRESETS.noon.sunAzimuth),
+        Math.sin(PRESETS.noon.sunElevation),
+        Math.cos(PRESETS.noon.sunElevation) * Math.sin(PRESETS.noon.sunAzimuth),
+      ).normalize();
+      this.updateSkyEnvironment(PRESETS.noon, initSun);
     }
 
     // Selective gentle bloom post-processing for luminous sun/lantern glow
@@ -327,32 +335,60 @@ export class AtmosphereSystem {
     }
   }
 
-  private setupSkyEnvironment(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
-    const pmrem = new THREE.PMREMGenerator(renderer);
+  private updateSkyEnvironment(s: AtmosphereState, sunDir: THREE.Vector3): void {
+    if (!this.pmrem) return;
     const envScene = new THREE.Scene();
-    const envGeo = new THREE.SphereGeometry(20, 16, 12);
+    const envGeo = new THREE.SphereGeometry(20, 20, 14);
+    const groundCol = s.hemiGround.clone().multiplyScalar(THREE.MathUtils.lerp(0.95, 0.25, s.nightFactor));
     const envMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
+      uniforms: {
+        uZenith: { value: s.zenith },
+        uMidSky: { value: s.midSky },
+        uHorizon: { value: s.horizon },
+        uGround: { value: groundCol },
+        uCloudTint: { value: s.cloudTint },
+        uSunColor: { value: s.sunColor },
+        uSunDir: { value: sunDir },
+        uNight: { value: s.nightFactor },
+      },
       vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `
+        uniform vec3 uZenith;
+        uniform vec3 uMidSky;
+        uniform vec3 uHorizon;
+        uniform vec3 uGround;
+        uniform vec3 uCloudTint;
+        uniform vec3 uSunColor;
+        uniform vec3 uSunDir;
+        uniform float uNight;
         varying vec3 vP;
         void main() {
-          float h = clamp(vP.y * 0.5 + 0.5, 0.0, 1.0);
-          vec3 ground = vec3(0.58, 0.54, 0.46);
-          vec3 horizon = vec3(0.84, 0.91, 0.97);
-          vec3 zenith = vec3(0.24, 0.50, 0.82);
-          vec3 col = vP.y < 0.0 ? mix(horizon, ground, clamp(-vP.y * 2.5, 0.0, 1.0)) : mix(horizon, zenith, pow(vP.y, 0.65));
+          vec3 d = normalize(vP);
+          vec3 col;
+          if (d.y < 0.0) {
+            col = mix(uHorizon * 0.92, uGround, smoothstep(0.0, 0.42, -d.y));
+          } else {
+            col = mix(uHorizon, uMidSky, smoothstep(0.0, 0.26, d.y));
+            col = mix(col, uZenith, smoothstep(0.20, 0.86, d.y));
+            float cloudBand = 0.5 + 0.5 * sin(d.x * 5.2 + d.z * 3.8);
+            col = mix(col, uCloudTint, cloudBand * smoothstep(0.04, 0.28, d.y) * (1.0 - smoothstep(0.55, 0.92, d.y)) * 0.26);
+          }
+          float sunCos = max(dot(d, normalize(uSunDir)), 0.0);
+          col += uSunColor * (pow(sunCos, 6.0) * 0.35 + pow(sunCos, 48.0) * 1.15) * (1.0 - uNight * 0.65);
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
     envScene.add(new THREE.Mesh(envGeo, envMat));
-    const rt = pmrem.fromScene(envScene, 0.04);
-    scene.environment = rt.texture;
-    scene.environmentIntensity = 0.48;
+    const rt = this.pmrem.fromScene(envScene, 0.04);
+    this.scene.environment = rt.texture;
+    if (this.envRT) {
+      this.envRT.dispose();
+    }
+    this.envRT = rt;
     envGeo.dispose();
     envMat.dispose();
-    pmrem.dispose();
   }
 
   resize(width: number, height: number): void {
@@ -446,7 +482,8 @@ export class AtmosphereSystem {
     if (this.renderer) {
       this.renderer.toneMappingExposure = s.exposure;
     }
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.45, 0.06, s.nightFactor);
+    this.updateSkyEnvironment(s, this.sunDir);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.88, 0.14, s.nightFactor);
 
     const glowLevel = Math.pow(Math.max(0, (s.nightFactor - 0.28) / 0.72), 1.25);
     const bldgGlow = glowLevel * 1.15;

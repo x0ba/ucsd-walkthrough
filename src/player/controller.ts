@@ -5,7 +5,7 @@ import type { BuildingSystem } from '../world/buildings';
 import type { TritonCharacter } from './character';
 
 export class PlayerController {
-  readonly position = new THREE.Vector3(-2.8, 0, 112);
+  readonly position = new THREE.Vector3(2.4, 0, 114);
   readonly velocity = new THREE.Vector3();
   cameraYaw = 0; // 0 looks North (-Z) straight toward Geisel Library
   characterYaw = 0;
@@ -50,9 +50,14 @@ export class PlayerController {
     }
   }
 
-  teleport(x: number, z: number, yaw: number, terrain: TerrainSystem): void {
-    const gy = terrain.getSurfaceHeight(x, z);
-    this.position.set(x, gy + (this.mode === 'glide' ? 12 : 0.1), z);
+  teleport(x: number, z: number, yaw: number, terrain: TerrainSystem, buildings?: BuildingSystem): void {
+    let tx = THREE.MathUtils.clamp(x, -1520, 1080);
+    let tz = THREE.MathUtils.clamp(z, -1080, 1180);
+    if (buildings) {
+      [tx, tz] = buildings.resolveCollision(tx, terrain.getSurfaceHeight(tx, tz), tz, 0.85);
+    }
+    const gy = terrain.getSurfaceHeight(tx, tz);
+    this.position.set(tx, gy + (this.mode === 'glide' ? 12 : 0.1), tz);
     this.velocity.set(0, 0, 0);
     this.cameraYaw = yaw;
     this.characterYaw = yaw;
@@ -131,15 +136,15 @@ export class PlayerController {
     this.position.z += this.velocity.z * dt;
 
     // Keep within UCSD & coastline boundary
-    this.position.x = THREE.MathUtils.clamp(this.position.x, -1250, 1050);
-    this.position.z = THREE.MathUtils.clamp(this.position.z, -1050, 1150);
+    this.position.x = THREE.MathUtils.clamp(this.position.x, -1520, 1080);
+    this.position.z = THREE.MathUtils.clamp(this.position.z, -1080, 1180);
 
     // Building wall sliding collision
     const [rx, rz] = buildings.resolveCollision(this.position.x, this.position.y, this.position.z, 0.55);
     this.position.x = rx;
     this.position.z = rz;
 
-    const groundY = terrain.getSurfaceHeight(this.position.x, this.position.z);
+    const groundY = terrain.getSurfaceHeight(this.position.x, this.position.z, this.position.y);
     if (this.position.y <= groundY) {
       this.position.y = groundY;
       this.velocity.y = 0;

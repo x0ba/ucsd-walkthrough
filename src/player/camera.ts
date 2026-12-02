@@ -36,20 +36,26 @@ export class CameraSystem {
     {
       label: 'Fallen Star',
       subtitle: 'Do Ho Suh atop Jacobs Hall',
-      camPos: new THREE.Vector3(164, 42, 16),
-      lookAt: new THREE.Vector3(210, 27, -32),
+      camPos: new THREE.Vector3(168, 34, 14),
+      lookAt: new THREE.Vector3(209, 24, -31),
     },
     {
       label: 'Price Center Plaza',
       subtitle: 'Library Walk & Student Union',
-      camPos: new THREE.Vector3(-14, 24, 215),
-      lookAt: new THREE.Vector3(46, 10, 155),
+      camPos: new THREE.Vector3(-12, 24, 212),
+      lookAt: new THREE.Vector3(48, 10, 154),
+    },
+    {
+      label: 'Central Campus Trolley',
+      subtitle: 'Blue Line Viaduct & Epstein Amphitheater',
+      camPos: new THREE.Vector3(448, 34, 275),
+      lookAt: new THREE.Vector3(518, 14, 248),
     },
     {
       label: 'Torrey Pines Bluffs',
       subtitle: 'La Jolla Pacific Horizon',
-      camPos: new THREE.Vector3(-460, 92, -210),
-      lookAt: new THREE.Vector3(-1180, 16, -540),
+      camPos: new THREE.Vector3(-560, 92, -320),
+      lookAt: new THREE.Vector3(-1240, 16, -680),
     },
   ];
 
@@ -92,11 +98,11 @@ export class CameraSystem {
     camera: THREE.PerspectiveCamera,
     onStopChange: (label: string, subtitle?: string) => void,
   ): void {
-    this.flyoverElapsed += dt;
+    this.flyoverElapsed = Math.max(0, this.flyoverElapsed + Math.max(0, dt));
     const segDur = 10.0;
     const total = this.flyoverStops.length * segDur;
-    const tTotal = this.flyoverElapsed % total;
-    const idx = Math.floor(tTotal / segDur);
+    const tTotal = ((this.flyoverElapsed % total) + total) % total;
+    const idx = Math.max(0, Math.min(this.flyoverStops.length - 1, Math.floor(tTotal / segDur)));
     const frac = (tTotal % segDur) / segDur;
 
     if (idx !== this.lastStopIndex) {

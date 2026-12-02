@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { CampusTree } from './types';
 import type { TerrainSystem } from './terrain';
 import type { ProceduralTextures } from './textures';
 
@@ -183,14 +184,15 @@ export class TreeSystem {
   readonly windTimeUniform = { value: 0 };
 
   constructor(
-    trees: [number, number][],
+    trees: CampusTree[],
     terrain: TerrainSystem,
     sunGodPos: [number, number],
     textures: ProceduralTextures,
   ) {
-    const eucPts: [number, number][] = [];
-    const pinePts: [number, number][] = [];
-    const palmPts: [number, number][] = [];
+    const eucPts: CampusTree[] = [];
+    const pinePts: CampusTree[] = [];
+    const palmPts: CampusTree[] = [];
+    const ornPts: CampusTree[] = [];
 
     let seed = 424242;
     const rand = () => {
@@ -198,27 +200,16 @@ export class TreeSystem {
       return seed / 4294967296;
     };
 
-    for (const [x, z] of trees) {
-      // Keep Geisel Forum, Library Walk promenade, Price Center Plaza, and Sun God clear
-      if (Math.hypot(x, z) < 42) continue;
-      if (Math.hypot(x - sunGodPos[0], z - sunGodPos[1]) < 15) continue;
-      if (Math.abs(x - 1.5) < 10.5 && z > 30 && z < 380) continue;
-
-      const nearLibraryWalk = Math.abs(x - 1.5) < 44 && z > 35 && z < 360;
-      const nearPricePlaza = Math.hypot(x - 52, z - 150) < 36;
-      const northGrove = z < -45 && x > -280 && x < 240;
-
-      const r = rand();
-      if ((nearLibraryWalk || nearPricePlaza) && r < 0.58) {
-        palmPts.push([x, z]);
-      } else if (northGrove || r < 0.54) {
-        eucPts.push([x, z]);
-      } else {
-        pinePts.push([x, z]);
-      }
+    for (const tr of trees) {
+      const [x, z, _h, _r, species] = tr;
+      if (Math.hypot(x - sunGodPos[0], z - sunGodPos[1]) < 14) continue;
+      if (species === 2) palmPts.push(tr);
+      else if (species === 3) ornPts.push(tr);
+      else if (species === 0) eucPts.push(tr);
+      else pinePts.push(tr);
     }
 
-    // 1. Towering UCSD Sugar Gum Eucalyptus (pale peeling bark + airy painterly blue-green crowns)
+    // 1. Towering UCSD Sugar Gum Eucalyptus (canonical height ~21m)
     if (eucPts.length) {
       const trunkParts: THREE.BufferGeometry[] = [];
       const lowerTrunk = new THREE.CylinderGeometry(0.32, 0.52, 8.0, 8);
@@ -256,27 +247,28 @@ export class TreeSystem {
 
       const crownGeo = buildLeafCloudGeometry(
         [
-          [0, 18.4, 0, 4.4, 12],
-          [2.6, 16.5, 1.4, 3.3, 8],
-          [-2.3, 17.0, -1.7, 3.3, 8],
-          [-1.2, 18.8, 2.3, 2.9, 6],
+          [0, 18.4, 0, 4.6, 15],
+          [2.6, 16.5, 1.4, 3.4, 10],
+          [-2.3, 17.0, -1.7, 3.4, 10],
+          [-1.2, 18.8, 2.3, 3.0, 8],
         ],
-        3.9,
+        4.1,
         101,
       );
-      const crownMat = makeFoliageMaterial(textures.eucLeaf, '#699474', this.windTimeUniform, 0.24, 12);
+      const crownMat = makeFoliageMaterial(textures.eucLeaf, '#5f8c6c', this.windTimeUniform, 0.24, 12);
       const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, eucPts.length);
       crownInst.castShadow = true;
       crownInst.receiveShadow = true;
 
       const dummy = new THREE.Object3D();
       const tint = new THREE.Color();
-      eucPts.forEach(([x, z], i) => {
+      eucPts.forEach(([x, z, h, r], i) => {
         const y = terrain.getGroundHeight(x, z);
-        const s = 0.85 + rand() * 0.48;
+        const sy = THREE.MathUtils.clamp(h / 21.0, 0.42, 1.85);
+        const sxz = THREE.MathUtils.clamp(r / 4.8, 0.55, 1.65);
         dummy.position.set(x, y - 0.35, z);
         dummy.rotation.set((rand() - 0.5) * 0.06, rand() * Math.PI * 2, (rand() - 0.5) * 0.06);
-        dummy.scale.set(s * 0.94, s * (0.94 + rand() * 0.24), s * 0.94);
+        dummy.scale.set(sxz, sy, sxz);
         dummy.updateMatrix();
         trunkInst.setMatrixAt(i, dummy.matrix);
         crownInst.setMatrixAt(i, dummy.matrix);
@@ -286,7 +278,7 @@ export class TreeSystem {
       this.group.add(trunkInst, crownInst);
     }
 
-    // 2. Sculptural Windswept Torrey Pines & Coastal Oaks
+    // 2. Sculptural Windswept Torrey Pines & Coastal Oaks (canonical height ~11m)
     if (pinePts.length) {
       const trunkParts: THREE.BufferGeometry[] = [];
       const main = new THREE.CylinderGeometry(0.24, 0.44, 6.8, 8);
@@ -326,19 +318,20 @@ export class TreeSystem {
         3.4,
         202,
       );
-      const crownMat = makeFoliageMaterial(textures.pineLeaf, '#588c4b', this.windTimeUniform, 0.16, 5);
+      const crownMat = makeFoliageMaterial(textures.pineLeaf, '#4a7d44', this.windTimeUniform, 0.16, 5);
       const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, pinePts.length);
       crownInst.castShadow = true;
       crownInst.receiveShadow = true;
 
       const dummy = new THREE.Object3D();
       const tint = new THREE.Color();
-      pinePts.forEach(([x, z], i) => {
+      pinePts.forEach(([x, z, h, r], i) => {
         const y = terrain.getGroundHeight(x, z);
-        const s = 0.8 + rand() * 0.56;
+        const sy = THREE.MathUtils.clamp(h / 11.0, 0.45, 1.9);
+        const sxz = THREE.MathUtils.clamp(r / 3.9, 0.55, 1.6);
         dummy.position.set(x, y - 0.25, z);
         dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-        dummy.scale.set(s, s * (0.92 + rand() * 0.2), s);
+        dummy.scale.set(sxz, sy, sxz);
         dummy.updateMatrix();
         trunkInst.setMatrixAt(i, dummy.matrix);
         crownInst.setMatrixAt(i, dummy.matrix);
@@ -348,9 +341,8 @@ export class TreeSystem {
       this.group.add(trunkInst, crownInst);
     }
 
-    // 3. Authentic California Fan & Canary Island Date Palms (curved ringed trunks + arched pinnate fronds!)
+    // 3. Authentic California Fan & Canary Island Date Palms (canonical height ~12.5m)
     if (palmPts.length) {
-      // Gently curved 4-segment tapered ringed palm trunk
       const segs: THREE.BufferGeometry[] = [];
       let curX = 0;
       let curY = 0;
@@ -365,7 +357,6 @@ export class TreeSystem {
         curX -= Math.sin(tilts[s]) * h;
         curY += Math.cos(tilts[s]) * h;
       }
-      // Fibrous palm crownshaft bulge
       const bulb = new THREE.SphereGeometry(0.36, 8, 6);
       bulb.scale(1, 1.35, 1);
       bulb.translate(curX, curY - 0.15, 0);
@@ -391,16 +382,82 @@ export class TreeSystem {
 
       const dummy = new THREE.Object3D();
       const tint = new THREE.Color();
-      palmPts.forEach(([x, z], i) => {
+      palmPts.forEach(([x, z, h], i) => {
         const y = terrain.getGroundHeight(x, z);
-        const s = 0.86 + rand() * 0.42;
+        const sy = THREE.MathUtils.clamp(h / 12.5, 0.65, 1.55);
+        const sxz = 0.85 + (sy - 0.85) * 0.4;
         dummy.position.set(x, y - 0.2, z);
         dummy.rotation.set((rand() - 0.5) * 0.06, rand() * Math.PI * 2, (rand() - 0.5) * 0.06);
-        dummy.scale.set(s, s * (0.94 + rand() * 0.18), s);
+        dummy.scale.set(sxz, sy, sxz);
         dummy.updateMatrix();
         trunkInst.setMatrixAt(i, dummy.matrix);
         crownInst.setMatrixAt(i, dummy.matrix);
         tint.setHSL(0.25 + (rand() - 0.5) * 0.04, 0.25, 0.9 + rand() * 0.16);
+        crownInst.setColorAt(i, tint);
+      });
+      this.group.add(trunkInst, crownInst);
+    }
+
+    // 4. UCSD Courtyard Ornamental & Jacaranda Trees (canonical height ~8.5m)
+    if (ornPts.length) {
+      const trunkParts: THREE.BufferGeometry[] = [];
+      const trunk = new THREE.CylinderGeometry(0.18, 0.3, 4.4, 7);
+      trunk.translate(0, 2.2, 0);
+      trunkParts.push(trunk);
+      for (const [ang, tilt, len, by] of [
+        [0.6, 0.52, 2.8, 3.8],
+        [2.7, 0.48, 2.6, 3.6],
+        [4.8, 0.54, 2.7, 3.9],
+      ]) {
+        const limb = new THREE.CylinderGeometry(0.07, 0.13, len, 6);
+        limb.rotateZ(tilt);
+        limb.rotateY(ang);
+        limb.translate(Math.cos(ang) * 0.85, by + len * 0.25, Math.sin(ang) * 0.85);
+        trunkParts.push(limb);
+      }
+      const trunkGeo = mergeGeometries(trunkParts, false)!;
+      trunkParts.forEach((g) => g.dispose());
+      const trunkMat = new THREE.MeshStandardMaterial({
+        map: textures.barkPine,
+        color: '#a89f92',
+        roughness: 0.92,
+      });
+      const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, ornPts.length);
+      trunkInst.castShadow = true;
+      trunkInst.receiveShadow = true;
+
+      const crownGeo = buildLeafCloudGeometry(
+        [
+          [0, 6.2, 0, 3.2, 10],
+          [1.8, 5.6, 1.1, 2.3, 6],
+          [-1.6, 5.7, -1.2, 2.2, 6],
+        ],
+        2.7,
+        303,
+      );
+      const crownMat = makeFoliageMaterial(textures.eucLeaf, '#849e6b', this.windTimeUniform, 0.18, 3.5);
+      const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, ornPts.length);
+      crownInst.castShadow = true;
+      crownInst.receiveShadow = true;
+
+      const dummy = new THREE.Object3D();
+      const tint = new THREE.Color();
+      ornPts.forEach(([x, z, h, r], i) => {
+        const y = terrain.getGroundHeight(x, z);
+        const sy = THREE.MathUtils.clamp(h / 8.5, 0.5, 1.6);
+        const sxz = THREE.MathUtils.clamp(r / 3.2, 0.6, 1.5);
+        dummy.position.set(x, y - 0.2, z);
+        dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+        dummy.scale.set(sxz, sy, sxz);
+        dummy.updateMatrix();
+        trunkInst.setMatrixAt(i, dummy.matrix);
+        crownInst.setMatrixAt(i, dummy.matrix);
+        // Mix lush sunlit courtyard green with subtle UCSD springtime Jacaranda lavender blooms
+        if (rand() < 0.28) {
+          tint.setHSL(0.74 + (rand() - 0.5) * 0.04, 0.42, 0.72 + rand() * 0.14);
+        } else {
+          tint.setHSL(0.26 + (rand() - 0.5) * 0.05, 0.26, 0.88 + rand() * 0.18);
+        }
         crownInst.setColorAt(i, tint);
       });
       this.group.add(trunkInst, crownInst);

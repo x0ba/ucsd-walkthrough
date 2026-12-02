@@ -4,10 +4,10 @@ import type { StuartHuntSystem } from './stuartHunt';
 
 export class MinimapRenderer {
   private baseCanvas: HTMLCanvasElement;
-  private readonly minX = -650;
-  private readonly maxX = 650;
-  private readonly minZ = -850;
-  private readonly maxZ = 750;
+  private readonly minX = -950;
+  private readonly maxX = 800;
+  private readonly minZ = -950;
+  private readonly maxZ = 1240;
 
   constructor(campus: CampusData) {
     this.baseCanvas = document.createElement('canvas');
@@ -45,10 +45,24 @@ export class MinimapRenderer {
     ctx.fillStyle = oceanGrad;
     ctx.fillRect(0, 0, w * 0.14, h);
 
-    // Lawns & green space
-    ctx.fillStyle = 'rgba(72, 122, 82, 0.35)';
+    // Lawns, forests, courts, tracks, water & parking
     for (const a of campus.areas) {
-      if (a.kind !== 'lawn' && a.kind !== 'forest') continue;
+      if (a.poly.length < 3) continue;
+      if (a.kind === 'lawn' || a.kind === 'forest') {
+        ctx.fillStyle = a.kind === 'forest' ? 'rgba(54, 102, 70, 0.38)' : 'rgba(78, 134, 88, 0.36)';
+      } else if (a.kind === 'track') {
+        ctx.fillStyle = 'rgba(176, 86, 72, 0.45)';
+      } else if (a.kind === 'court') {
+        ctx.fillStyle = 'rgba(58, 118, 110, 0.45)';
+      } else if (a.kind === 'water') {
+        ctx.fillStyle = 'rgba(42, 148, 185, 0.55)';
+      } else if (a.kind === 'parking') {
+        ctx.fillStyle = 'rgba(112, 124, 142, 0.25)';
+      } else if (a.kind === 'plaza') {
+        ctx.fillStyle = 'rgba(210, 195, 170, 0.22)';
+      } else {
+        continue;
+      }
       ctx.beginPath();
       a.poly.forEach(([x, z], idx) => {
         const [px, py] = this.worldToPx(x, z, w, h);
@@ -59,7 +73,7 @@ export class MinimapRenderer {
       ctx.fill();
     }
 
-    // Roads & pedestrian Spine
+    // Roads, pedestrian spines, walkways, cycleways & Blue Line Trolley
     for (const r of campus.roads) {
       if (r.pts.length < 2) continue;
       ctx.beginPath();
@@ -69,23 +83,29 @@ export class MinimapRenderer {
         else ctx.lineTo(px, py);
       });
       if (r.kind === 'pedestrian') {
-        ctx.strokeStyle = 'rgba(220, 200, 165, 0.55)';
-        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = 'rgba(225, 204, 168, 0.65)';
+        ctx.lineWidth = 3.0;
       } else if (r.kind === 'trolley') {
-        ctx.strokeStyle = 'rgba(215, 65, 75, 0.65)';
-        ctx.lineWidth = 2.4;
-      } else if (r.kind === 'road') {
-        ctx.strokeStyle = 'rgba(148, 168, 195, 0.32)';
+        ctx.strokeStyle = 'rgba(222, 68, 78, 0.78)';
+        ctx.lineWidth = 2.6;
+      } else if (r.kind === 'arterial') {
+        ctx.strokeStyle = 'rgba(170, 188, 214, 0.48)';
+        ctx.lineWidth = 3.0;
+      } else if (r.kind === 'campus_road') {
+        ctx.strokeStyle = 'rgba(148, 168, 195, 0.34)';
         ctx.lineWidth = 2.0;
+      } else if (r.kind === 'cycleway') {
+        ctx.strokeStyle = 'rgba(84, 165, 138, 0.42)';
+        ctx.lineWidth = 1.4;
       } else {
-        ctx.strokeStyle = 'rgba(148, 168, 195, 0.14)';
+        ctx.strokeStyle = 'rgba(148, 168, 195, 0.16)';
         ctx.lineWidth = 1.0;
       }
       ctx.stroke();
     }
 
-    // Buildings
-    ctx.fillStyle = 'rgba(184, 198, 218, 0.52)';
+    // Buildings (with courtyard holes!)
+    ctx.fillStyle = 'rgba(192, 206, 226, 0.56)';
     for (const b of campus.buildings) {
       if (b.poly.length < 3) continue;
       ctx.beginPath();
@@ -95,7 +115,17 @@ export class MinimapRenderer {
         else ctx.lineTo(px, py);
       });
       ctx.closePath();
-      ctx.fill();
+      if (b.holes) {
+        for (const hole of b.holes) {
+          hole.forEach(([x, z], idx) => {
+            const [px, py] = this.worldToPx(x, z, w, h);
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.closePath();
+        }
+      }
+      ctx.fill('evenodd');
     }
 
     // Highlight Geisel Library octagon at center

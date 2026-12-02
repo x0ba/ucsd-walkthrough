@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BuildingStyle, CampusBuilding } from './types';
 import type { TerrainSystem } from './terrain';
-import type { ProceduralTextures } from './textures';
+import type { FacadeTextureSet, ProceduralTextures } from './textures';
 
 interface ColliderBox {
   minX: number;
@@ -10,95 +10,316 @@ interface ColliderBox {
   minZ: number;
   maxZ: number;
   poly: [number, number][];
+  holes?: [number, number][][];
+  minY: number;
   topY: number;
 }
 
-const STYLE_ROOF_COLORS: Record<BuildingStyle, string> = {
-  brutalist: '#bdb6a9',
-  sandstone: '#d7cab7',
-  terracotta: '#c79779',
-  modern: '#c5ccd4',
-  athletic: '#b6c0c9',
-  residential: '#d6cab9',
-  parking: '#b9b4aa',
-  research: '#c4cbd1',
+const STYLE_DEFAULT_APPEARANCE: Record<
+  BuildingStyle,
+  { wall: string; trim: string; accent: string; glass: string; roof: string }
+> = {
+  brutalist_fins: {
+    wall: '#c4beb5',
+    trim: '#aba59c',
+    accent: '#8f877b',
+    glass: '#2c3d4b',
+    roof: '#b3ada3',
+  },
+  revelle_modern: {
+    wall: '#d5d2c9',
+    trim: '#b9b6ae',
+    accent: '#488d99',
+    glass: '#2f4659',
+    roof: '#cbc7bd',
+  },
+  plaza_stucco_glass: {
+    wall: '#d2cab6',
+    trim: '#beb5a1',
+    accent: '#9c8672',
+    glass: '#30475c',
+    roof: '#c9c1af',
+  },
+  engineering_concrete: {
+    wall: '#d1c8b6',
+    trim: '#bbb19e',
+    accent: '#a27b64',
+    glass: '#2f4558',
+    roof: '#c4bca9',
+  },
+  lab_curtainwall: {
+    wall: '#d2cfc7',
+    trim: '#b6b4ad',
+    accent: '#9ca4ab',
+    glass: '#344f68',
+    roof: '#c4c7c9',
+  },
+  lln_modern: {
+    wall: '#dad5cb',
+    trim: '#52565c',
+    accent: '#a87a4e',
+    glass: '#30475a',
+    roof: '#cfd2d6',
+  },
+  erc_coastal_stucco: {
+    wall: '#d3c4ae',
+    trim: '#e3dacb',
+    accent: '#b0866a',
+    glass: '#33485a',
+    roof: '#b66145',
+  },
+  campus_residential: {
+    wall: '#ccc6bc',
+    trim: '#b2aba0',
+    accent: '#8d8579',
+    glass: '#314557',
+    roof: '#c9c1b4',
+  },
+  la_jolla_home: {
+    wall: '#e6dfd3',
+    trim: '#d4cab9',
+    accent: '#8c745c',
+    glass: '#34495c',
+    roof: '#b56348',
+  },
+  athletic_arena: {
+    wall: '#c7cbd0',
+    trim: '#ccc7bd',
+    accent: '#8f969e',
+    glass: '#32485c',
+    roof: '#c2c7cc',
+  },
+  parking_deck: {
+    wall: '#c7c2b8',
+    trim: '#b4afa5',
+    accent: '#999389',
+    glass: '#1c232b',
+    roof: '#b9b4aa',
+  },
+  hospital_tower: {
+    wall: '#dfe2e5',
+    trim: '#c8cdd2',
+    accent: '#99a5b2',
+    glass: '#385675',
+    roof: '#cfd3d7',
+  },
 };
 
-const STYLE_COPING_COLORS: Record<BuildingStyle, string> = {
-  brutalist: '#ddd6c9',
-  sandstone: '#eae1d2',
-  terracotta: '#eadcc8',
-  modern: '#e4e8ec',
-  athletic: '#d9dfe5',
-  residential: '#ebe3d6',
-  parking: '#d6d1c7',
-  research: '#dde2e7',
-};
+function appendBrutalistFins(
+  poly: [number, number][],
+  baseH: number,
+  topY: number,
+  finColor: THREE.Color,
+  positions: number[],
+  normals: number[],
+  uvs: number[],
+  colors: number[],
+): void {
+  const finH = topY - baseH - 0.5;
+  if (finH < 5.0) return;
+  const cy = baseH + finH * 0.5;
+  const finCol = finColor.clone().multiplyScalar(0.96);
 
-function applyUcsdBuildingOverrides(raw: CampusBuilding): CampusBuilding {
-  const b: CampusBuilding = { ...raw };
-  const name = (b.name || '').toLowerCase();
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, z0] = poly[i];
+    const [x1, z1] = poly[(i + 1) % poly.length];
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dz);
+    if (len < 6.5) continue;
 
-  if (name.includes('epstein family amphitheater')) {
-    b.skipHero = true;
-    return b;
+    const angle = Math.atan2(dx, dz);
+    const count = Math.min(18, Math.floor(len / 4.2));
+    for (let k = 1; k < count; k++) {
+      const t = k / count;
+      const fx = x0 + dx * t;
+      const fz = z0 + dz * t;
+      const fin = new THREE.BoxGeometry(0.95, finH, 0.36).toNonIndexed();
+      fin.rotateY(angle);
+      fin.translate(fx, cy, fz);
+
+      const p = fin.attributes.position;
+      const n = fin.attributes.normal;
+      for (let v = 0; v < p.count; v++) {
+        const px = p.getX(v);
+        const py = p.getY(v);
+        const pz = p.getZ(v);
+        positions.push(px, py, pz);
+        normals.push(n.getX(v), n.getY(v), n.getZ(v));
+        uvs.push(px / 14, (py + pz) / 14);
+        colors.push(finCol.r, finCol.g, finCol.b);
+      }
+      fin.dispose();
+    }
+  }
+}
+
+function createFacadeMaterial(
+  style: BuildingStyle,
+  tex: FacadeTextureSet,
+): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex.map,
+    bumpMap: tex.bumpMap,
+    bumpScale: style === 'brutalist_fins' ? 0.14 : style === 'erc_coastal_stucco' ? 0.1 : 0.075,
+    roughnessMap: tex.pbrMap,
+    metalnessMap: tex.pbrMap,
+    emissiveMap: tex.emissiveMap,
+    emissive: new THREE.Color('#ffd699'),
+    emissiveIntensity: 0.0,
+    roughness: 1.0,
+    metalness: 1.0,
+  });
+
+  mat.customProgramCacheKey = () => 'ucsd_facade_pbr_v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uMaskMap = { value: tex.maskMap };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute vec3 aWallColor;
+attribute vec3 aTrimColor;
+attribute vec3 aAccentColor;
+attribute vec3 aGlassColor;
+attribute vec4 aFacadeMeta;
+varying vec3 vWallColor;
+varying vec3 vTrimColor;
+varying vec3 vAccentColor;
+varying vec3 vGlassColor;
+varying vec4 vFacadeMeta;
+varying vec2 vFacUv;
+varying vec3 vFacWorldPos;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vWallColor = aWallColor;
+vTrimColor = aTrimColor;
+vAccentColor = aAccentColor;
+vGlassColor = aGlassColor;
+vFacadeMeta = aFacadeMeta;
+vFacUv = uv;
+vFacWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform sampler2D uMaskMap;
+varying vec3 vWallColor;
+varying vec3 vTrimColor;
+varying vec3 vAccentColor;
+varying vec3 vGlassColor;
+varying vec4 vFacadeMeta;
+varying vec2 vFacUv;
+varying vec3 vFacWorldPos;
+
+float ucsdHash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float ucsdNoise21(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(ucsdHash21(i), ucsdHash21(i + vec2(1.0, 0.0)), u.x),
+    mix(ucsdHash21(i + vec2(0.0, 1.0)), ucsdHash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `float ucsdGfGlass = 0.0;
+float ucsdInLobby = 0.0;
+float ucsdAnyGlass = 0.0;
+{
+  vec4 rawTex = texture2D(map, vFacUv);
+  vec3 mRgb = texture2D(uMaskMap, vFacUv).rgb;
+  float opaqueSum = mRgb.r + mRgb.g + mRgb.b;
+  float glassW = clamp(1.0 - opaqueSum, 0.0, 1.0);
+  ucsdAnyGlass = glassW;
+  vec3 opW = opaqueSum > 0.001 ? mRgb * (1.0 - glassW) / opaqueSum : vec3(0.0);
+
+  vec3 semTint = vWallColor * opW.r + vTrimColor * opW.g + vAccentColor * opW.b + (vGlassColor * 1.85 + vec3(0.036, 0.058, 0.086)) * glassW;
+
+  // Normalize neutral-luminance concrete/stucco texture brightness while boosting glass depth contrast
+  float texLift = mix(1.26, 3.3, glassW);
+  float n1 = ucsdNoise21(vFacWorldPos.xz * 0.09 + vec2(vFacWorldPos.y * 0.14, vFacadeMeta.w * 19.0));
+  float n2 = ucsdNoise21(vFacWorldPos.xy * 0.28 + vFacWorldPos.zy * 0.28);
+  float macroVar = mix(0.955 + (n1 * 0.65 + n2 * 0.35) * 0.09, 1.0, glassW);
+
+  // Subtle architectural ambient occlusion near ground & under roof parapet
+  float groundAo = mix(0.76, 1.0, smoothstep(0.0, 2.6, vFacadeMeta.x));
+  float roofAo = mix(0.89, 1.0, smoothstep(0.0, 1.4, vFacadeMeta.y));
+
+  vec3 facadeCol = rawTex.rgb * texLift * semTint * macroVar * groundAo * roofAo;
+
+  // Distinct Ground-Floor Plinth / Colonnade / Storefront Lobby band on campus buildings
+  if (vFacadeMeta.z > 0.5 && vFacadeMeta.x < 3.9) {
+    ucsdInLobby = 1.0;
+    float h = vFacadeMeta.x;
+    float bayU = fract(vFacUv.x * 3.0);
+    float subMullion = abs(fract(vFacUv.x * 6.0) - 0.5);
+    if (h < 0.44) {
+      // Grounded stone/concrete base plinth
+      facadeCol = vTrimColor * 0.85 * macroVar * groundAo;
+      ucsdAnyGlass = 0.0;
+    } else if (h > 3.45) {
+      // Crisp concrete lintel/transom beam above ground floor
+      facadeCol = vTrimColor * 0.94 * macroVar;
+      ucsdAnyGlass = 0.0;
+    } else if (bayU < 0.13 || bayU > 0.87) {
+      // Structural concrete colonnade piers every ~5m
+      facadeCol = mix(vWallColor, vTrimColor, 0.45) * macroVar * mix(0.84, 1.0, smoothstep(0.44, 1.8, h));
+      ucsdAnyGlass = 0.0;
+    } else if (subMullion < 0.03) {
+      // Slim dark anodized lobby mullion
+      facadeCol = vTrimColor * 0.42;
+      ucsdAnyGlass = 0.0;
+    } else {
+      // Recessed dark storefront/lobby glass bay
+      float lobbyDepth = mix(0.65, 1.05, smoothstep(0.44, 3.45, h));
+      facadeCol = (vGlassColor * 1.65 + vec3(0.026, 0.040, 0.058)) * lobbyDepth;
+      ucsdGfGlass = 1.0;
+      ucsdAnyGlass = 1.0;
+    }
   }
 
-  if (name.includes('applied physics and mathematics')) {
-    b.height = 28;
-    b.style = 'brutalist';
-  } else if (name.includes('peterson hall')) {
-    b.height = 12;
-    b.style = 'brutalist';
-  } else if (name.includes('solis hall') || name.includes('mandeville') || name.includes('galbraith')) {
-    b.style = 'brutalist';
-  } else if (name === 'catalyst' || name === 'tapestry' || name === 'kaleidoscope') {
-    b.height = 30;
-    b.style = 'modern';
-  } else if (
-    name === 'alianza' ||
-    name === 'umoja' ||
-    name === 'sankofa' ||
-    name === 'pulse' ||
-    name === 'azad' ||
-    name === 'coalition' ||
-    name.includes('ridge walk north') ||
-    name.includes('pepper canyon')
-  ) {
-    b.style = 'modern';
-  } else if (name.includes('atkinson hall') || name.includes('franklin antonio')) {
-    b.height = Math.max(b.height, 24);
-    b.style = 'modern';
-  } else if (name.includes('bioengineering') || name.includes('tata hall')) {
-    b.height = Math.max(b.height, 21);
-    b.style = 'research';
-  } else if (name === 'price center') {
-    b.style = 'terracotta';
-  } else if (name.includes('computer science')) {
-    b.height = 19;
-    b.style = 'terracotta';
-  } else if (name === 'student services center') {
-    b.height = 21;
-    b.style = 'terracotta';
-  } else if (name === 'center hall') {
-    b.height = 13;
-    b.style = 'terracotta';
-  } else if (name.includes('warren lecture') || name.includes('student success')) {
-    b.height = Math.max(b.height, 15);
-    b.style = 'terracotta';
-  } else if (
-    name.includes('supercomputer') ||
-    name.includes('clinical research') ||
-    name.includes('natural science') ||
-    name.includes('biomed') ||
-    name.includes('jacobs hall')
-  ) {
-    b.style = 'research';
-  } else if (name.includes('faculty club') || name.includes('chancellor')) {
-    b.style = 'sandstone';
-  }
+  diffuseColor.rgb *= facadeCol;
+}`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+if (ucsdInLobby > 0.5) {
+  roughnessFactor = mix(0.90, 0.10, ucsdGfGlass);
+}`,
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+if (ucsdInLobby > 0.5) {
+  metalnessFactor = mix(0.03, 0.66, ucsdGfGlass);
+}`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+if (ucsdAnyGlass > 0.05) {
+  float glassFresnel = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.1);
+  totalEmissiveRadiance += vec3(0.18, 0.25, 0.33) * (0.04 + 0.22 * glassFresnel) * ucsdAnyGlass;
+}`,
+      );
+  };
 
-  return b;
+  return mat;
 }
 
 function appendBoxColored(
@@ -111,6 +332,7 @@ function appendBoxColored(
   color: THREE.Color,
   positions: number[],
   normals: number[],
+  uvs: number[],
   colors: number[],
 ): void {
   const box = new THREE.BoxGeometry(w, h, d).toNonIndexed();
@@ -118,8 +340,11 @@ function appendBoxColored(
   const p = box.attributes.position;
   const n = box.attributes.normal;
   for (let i = 0; i < p.count; i++) {
-    positions.push(p.getX(i), p.getY(i), p.getZ(i));
+    const px = p.getX(i);
+    const pz = p.getZ(i);
+    positions.push(px, p.getY(i), pz);
     normals.push(n.getX(i), n.getY(i), n.getZ(i));
+    uvs.push(px / 14, pz / 14);
     colors.push(color.r, color.g, color.b);
   }
   box.dispose();
@@ -133,6 +358,7 @@ function appendParapetCoping(
   color: THREE.Color,
   positions: number[],
   normals: number[],
+  uvs: number[],
   colors: number[],
 ): void {
   // Perimeter roof cornice band around building silhouette so rooftops look architectural, not paper-thin
@@ -155,12 +381,115 @@ function appendParapetCoping(
     const p = beam.attributes.position;
     const n = beam.attributes.normal;
     for (let k = 0; k < p.count; k++) {
-      positions.push(p.getX(k), p.getY(k), p.getZ(k));
+      const px = p.getX(k);
+      const pz = p.getZ(k);
+      positions.push(px, p.getY(k), pz);
       normals.push(n.getX(k), n.getY(k), n.getZ(k));
+      uvs.push(px / 14, pz / 14);
       colors.push(color.r, color.g, color.b);
     }
     beam.dispose();
   }
+}
+
+function minEdgeDist(x: number, z: number, poly: [number, number][]): number {
+  let minSq = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i];
+    const [bx, bz] = poly[(i + 1) % poly.length];
+    const ex = bx - ax;
+    const ez = bz - az;
+    const lsq = ex * ex + ez * ez;
+    const t = lsq > 1e-6 ? Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / lsq)) : 0;
+    const dx = x - (ax + t * ex);
+    const dz = z - (az + t * ez);
+    const dSq = dx * dx + dz * dz;
+    if (dSq < minSq) minSq = dSq;
+  }
+  return Math.sqrt(minSq);
+}
+
+function appendHippedRoof(
+  poly: [number, number][],
+  cx: number,
+  cz: number,
+  topY: number,
+  rise: number,
+  color: THREE.Color,
+  positions: number[],
+  normals: number[],
+  uvs: number[],
+  colors: number[],
+): boolean {
+  if (poly.length < 3 || poly.length > 18) return false;
+  if (!pointInPoly(cx, cz, poly) || minEdgeDist(cx, cz, poly) < 1.6) return false;
+
+  // Ensure polygon vertices wind consistently and expand eave slightly outward
+  const overhang = 0.45;
+  const eavePts: [number, number][] = poly.map(([x, z]) => {
+    const dx = x - cx;
+    const dz = z - cz;
+    const len = Math.hypot(dx, dz) || 1;
+    return [x + (dx / len) * overhang, z + (dz / len) * overhang];
+  });
+
+  // Compute signed area in XZ to orient triangles upward (+Y)
+  let area2 = 0;
+  for (let i = 0; i < eavePts.length; i++) {
+    const [x1, z1] = eavePts[i];
+    const [x2, z2] = eavePts[(i + 1) % eavePts.length];
+    area2 += x1 * z2 - x2 * z1;
+  }
+  const cw = area2 > 0;
+
+  const vA = new THREE.Vector3();
+  const vB = new THREE.Vector3();
+  const vC = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  const nVec = new THREE.Vector3();
+
+  for (let i = 0; i < eavePts.length; i++) {
+    const [x0, z0] = eavePts[i];
+    const [x1, z1] = eavePts[(i + 1) % eavePts.length];
+    const p0: [number, number] = cw ? [x1, z1] : [x0, z0];
+    const p1: [number, number] = cw ? [x0, z0] : [x1, z1];
+
+    vA.set(p0[0], topY - 0.08, p0[1]);
+    vB.set(p1[0], topY - 0.08, p1[1]);
+    vC.set(cx, topY + rise, cz);
+
+    e1.subVectors(vB, vA);
+    e2.subVectors(vC, vA);
+    nVec.crossVectors(e1, e2).normalize();
+    if (nVec.y < 0) nVec.negate();
+
+    const edgeLen = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+    const slopeLen = Math.hypot(minEdgeDist(cx, cz, eavePts), rise);
+
+    // Slope triangle
+    positions.push(vA.x, vA.y, vA.z, vB.x, vB.y, vB.z, vC.x, vC.y, vC.z);
+    for (let k = 0; k < 3; k++) {
+      normals.push(nVec.x, nVec.y, nVec.z);
+      colors.push(color.r, color.g, color.b);
+    }
+    uvs.push(0, 0, edgeLen / 4.2, 0, (edgeLen / 4.2) * 0.5, slopeLen / 3.4);
+  }
+  return true;
+}
+
+function appendBandLedges(
+  poly: [number, number][],
+  y: number,
+  height: number,
+  outset: number,
+  color: THREE.Color,
+  positions: number[],
+  normals: number[],
+  uvs: number[],
+  colors: number[],
+): void {
+  appendParapetCoping(poly, y, height, outset, color, positions, normals, uvs, colors);
 }
 
 export class BuildingSystem {
@@ -177,26 +506,174 @@ export class BuildingSystem {
     textures: ProceduralTextures,
   ) {
     const wallBuckets: Record<BuildingStyle, THREE.BufferGeometry[]> = {
-      brutalist: [],
-      sandstone: [],
-      terracotta: [],
-      modern: [],
-      athletic: [],
-      residential: [],
-      parking: [],
-      research: [],
+      brutalist_fins: [],
+      revelle_modern: [],
+      plaza_stucco_glass: [],
+      engineering_concrete: [],
+      lab_curtainwall: [],
+      lln_modern: [],
+      erc_coastal_stucco: [],
+      campus_residential: [],
+      la_jolla_home: [],
+      athletic_arena: [],
+      parking_deck: [],
+      hospital_tower: [],
     };
     const roofPositions: number[] = [];
     const roofNormals: number[] = [];
+    const roofUvs: number[] = [];
     const roofColors: number[] = [];
+    const pitchedPos: number[] = [];
+    const pitchedNorm: number[] = [];
+    const pitchedUv: number[] = [];
+    const pitchedCol: number[] = [];
     const solarGeos: THREE.BufferGeometry[] = [];
     const solarFrameGeos: THREE.BufferGeometry[] = [];
+    const rimacVaultGeos: THREE.BufferGeometry[] = [];
+
+    const extrudeVolume = (
+      poly: [number, number][],
+      holes: [number, number][][] | undefined,
+      baseY: number,
+      topY: number,
+      maxGround: number,
+      style: BuildingStyle,
+      uScale: number,
+      vScale: number,
+      uOffset: number,
+      wallCol: THREE.Color,
+      trimCol: THREE.Color,
+      accentCol: THREE.Color,
+      glassCol: THREE.Color,
+      groundLobby: boolean,
+      seedHash: number,
+      roofCol: THREE.Color,
+      emitRoof: boolean,
+    ) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(poly[0][0], -poly[0][1]);
+      for (let i = 1; i < poly.length; i++) {
+        shape.lineTo(poly[i][0], -poly[i][1]);
+      }
+      shape.closePath();
+
+      if (holes && holes.length) {
+        for (const hole of holes) {
+          if (hole.length < 3) continue;
+          const hPath = new THREE.Path();
+          hPath.moveTo(hole[0][0], -hole[0][1]);
+          for (let i = 1; i < hole.length; i++) {
+            hPath.lineTo(hole[i][0], -hole[i][1]);
+          }
+          hPath.closePath();
+          shape.holes.push(hPath);
+        }
+      }
+
+      const ext = new THREE.ExtrudeGeometry(shape, {
+        depth: Math.max(1.2, topY - baseY),
+        bevelEnabled: false,
+        steps: 1,
+      });
+      ext.rotateX(-Math.PI / 2);
+      ext.translate(0, baseY, 0);
+      ext.computeVertexNormals();
+
+      const pos = ext.attributes.position;
+      const norm = ext.attributes.normal;
+      const wallPositions: number[] = [];
+      const wallNormals: number[] = [];
+      const wallUvs: number[] = [];
+      const wallColAttr: number[] = [];
+      const trimColAttr: number[] = [];
+      const accColAttr: number[] = [];
+      const glassColAttr: number[] = [];
+      const metaAttr: number[] = [];
+      const lobbyFlag = groundLobby ? 1.0 : 0.0;
+
+      for (let i = 0; i < pos.count; i += 3) {
+        const ny = norm.getY(i);
+        if (ny > 0.7) {
+          if (emitRoof) {
+            for (let k = 0; k < 3; k++) {
+              const idx = i + k;
+              const px = pos.getX(idx);
+              const pz = pos.getZ(idx);
+              roofPositions.push(px, pos.getY(idx), pz);
+              roofNormals.push(norm.getX(idx), norm.getY(idx), norm.getZ(idx));
+              roofUvs.push(px / 14, pz / 14);
+              roofColors.push(roofCol.r, roofCol.g, roofCol.b);
+            }
+          }
+        } else if (ny > -0.7) {
+          const nx = norm.getX(i);
+          const nz = norm.getZ(i);
+          const horiz = Math.hypot(nx, nz) || 1;
+          const tx = -nz / horiz;
+          const tz = nx / horiz;
+
+          for (let k = 0; k < 3; k++) {
+            const idx = i + k;
+            const px = pos.getX(idx);
+            const py = pos.getY(idx);
+            const pz = pos.getZ(idx);
+            wallPositions.push(px, py, pz);
+            wallNormals.push(nx, ny, nz);
+
+            const uCoord = (px * tx + pz * tz) / uScale + uOffset;
+            const vCoord = (py - maxGround) / vScale;
+            wallUvs.push(uCoord, vCoord);
+
+            wallColAttr.push(wallCol.r, wallCol.g, wallCol.b);
+            trimColAttr.push(trimCol.r, trimCol.g, trimCol.b);
+            accColAttr.push(accentCol.r, accentCol.g, accentCol.b);
+            glassColAttr.push(glassCol.r, glassCol.g, glassCol.b);
+
+            const localGround = terrain.getGroundHeight(px, pz);
+            const hAboveGround = Math.max(0, py - localGround);
+            const distBelowRoof = Math.max(0, topY - py);
+            metaAttr.push(hAboveGround, distBelowRoof, lobbyFlag, seedHash);
+          }
+        }
+      }
+      ext.dispose();
+
+      if (emitRoof) {
+        const roofCap = new THREE.ShapeGeometry(shape).toNonIndexed();
+        roofCap.rotateX(-Math.PI / 2);
+        roofCap.translate(0, topY, 0);
+        const rPos = roofCap.attributes.position;
+        for (let i = 0; i < rPos.count; i++) {
+          const px = rPos.getX(i);
+          const pz = rPos.getZ(i);
+          roofPositions.push(px, rPos.getY(i), pz);
+          roofNormals.push(0, 1, 0);
+          roofUvs.push(px / 14, pz / 14);
+          roofColors.push(roofCol.r, roofCol.g, roofCol.b);
+        }
+        roofCap.dispose();
+      }
+
+      if (wallPositions.length) {
+        const wg = new THREE.BufferGeometry();
+        wg.setAttribute('position', new THREE.Float32BufferAttribute(wallPositions, 3));
+        wg.setAttribute('normal', new THREE.Float32BufferAttribute(wallNormals, 3));
+        wg.setAttribute('uv', new THREE.Float32BufferAttribute(wallUvs, 2));
+        wg.setAttribute('aWallColor', new THREE.Float32BufferAttribute(wallColAttr, 3));
+        wg.setAttribute('aTrimColor', new THREE.Float32BufferAttribute(trimColAttr, 3));
+        wg.setAttribute('aAccentColor', new THREE.Float32BufferAttribute(accColAttr, 3));
+        wg.setAttribute('aGlassColor', new THREE.Float32BufferAttribute(glassColAttr, 3));
+        wg.setAttribute('aFacadeMeta', new THREE.Float32BufferAttribute(metaAttr, 4));
+        wallBuckets[style].push(wg);
+      }
+    };
 
     let bIdx = 0;
-    for (const rawB of buildings) {
+    for (const b of buildings) {
       bIdx++;
-      const b = applyUcsdBuildingOverrides(rawB);
       if (b.poly.length < 3) continue;
+      const bName = (b.name || '').toLowerCase();
+      const skipHero = Boolean(b.skipHero) || bName.includes('epstein family amphitheater');
 
       let minGround = Infinity;
       let maxGround = -Infinity;
@@ -219,114 +696,134 @@ export class BuildingSystem {
         sumZ += z;
       }
 
-      const baseY = minGround - 8;
-      const topY = maxGround + b.height;
-      const totalH = topY - baseY;
+      const hasElevatedBase = (b.minHeight ?? 0) > 0.5;
+      const baseY = hasElevatedBase ? maxGround + (b.minHeight ?? 0) : minGround - 8;
+      const topY = maxGround + Math.max(b.height, (b.minHeight ?? 0) + 2.5);
 
       if (b.name) {
-        this.buildingTopY.set(b.name.toLowerCase(), topY);
+        const prevTop = this.buildingTopY.get(bName) ?? -Infinity;
+        if (topY > prevTop) this.buildingTopY.set(bName, topY);
       }
 
-      if (!b.skipHero) {
-        const box: ColliderBox = { minX, maxX, minZ, maxZ, poly: b.poly, topY };
+      if (!skipHero) {
+        const box: ColliderBox = {
+          minX,
+          maxX,
+          minZ,
+          maxZ,
+          poly: b.poly,
+          holes: b.holes,
+          minY: hasElevatedBase ? baseY : -1000,
+          topY,
+        };
         this.colliders.push(box);
         this.insertGrid(box);
       }
 
-      if (b.skipHero) continue;
+      if (skipHero) continue;
 
-      const shape = new THREE.Shape();
-      shape.moveTo(b.poly[0][0], -b.poly[0][1]);
-      for (let i = 1; i < b.poly.length; i++) {
-        shape.lineTo(b.poly[i][0], -b.poly[i][1]);
-      }
-      shape.closePath();
-
-      const ext = new THREE.ExtrudeGeometry(shape, {
-        depth: totalH,
-        bevelEnabled: false,
-        steps: 1,
-      });
-      ext.rotateX(-Math.PI / 2);
-      ext.translate(0, baseY, 0);
-      ext.computeVertexNormals();
-
-      const pos = ext.attributes.position;
-      const norm = ext.attributes.normal;
-
-      const wallPositions: number[] = [];
-      const wallNormals: number[] = [];
-      const wallUvs: number[] = [];
-      const wallColors: number[] = [];
-
-      // Deterministic gentle per-building tonal warmth so campus looks rich & organic, never cloned
       const hash = ((bIdx * 2654435761) >>> 0) / 4294967296;
-      const toneShift = 0.93 + hash * 0.13;
-      const warmShift = (hash - 0.5) * 0.04;
-      const baseTintR = Math.min(1.06, toneShift + warmShift);
-      const baseTintG = Math.min(1.05, toneShift);
-      const baseTintB = Math.min(1.05, toneShift - warmShift * 0.8);
+      const def = STYLE_DEFAULT_APPEARANCE[b.style] ?? STYLE_DEFAULT_APPEARANCE.plaza_stucco_glass;
+      const wallCol = new THREE.Color(b.wallColor ?? def.wall);
+      const trimCol = new THREE.Color(b.trimColor ?? def.trim);
+      const accentCol = new THREE.Color(b.accentColor ?? def.accent);
+      const glassCol = new THREE.Color(b.glassColor ?? def.glass);
 
-      const roofCol = new THREE.Color(STYLE_ROOF_COLORS[b.style]).multiplyScalar(0.94 + hash * 0.1);
-      const copingCol = new THREE.Color(STYLE_COPING_COLORS[b.style]).multiplyScalar(0.96 + hash * 0.07);
+      const styleRoof = new THREE.Color(def.roof);
+      const roofCol = b.roofColor
+        ? new THREE.Color(b.roofColor).lerp(styleRoof, 0.25)
+        : wallCol.clone().lerp(styleRoof, 0.5);
+      const copingCol = trimCol.clone().lerp(wallCol, 0.35);
 
-      const uScale = b.style === 'modern' || b.style === 'research' ? 18.0 : 16.0;
-      const vScale = b.style === 'athletic' ? 13.5 : 15.2;
+      const uScale =
+        b.style === 'la_jolla_home'
+          ? 10.5
+          : b.style === 'lln_modern' || b.style === 'lab_curtainwall' || b.style === 'hospital_tower'
+            ? 18.0
+            : b.style === 'athletic_arena'
+              ? 18.5
+              : 15.8;
+      const vScale =
+        b.style === 'la_jolla_home'
+          ? 7.4
+          : b.style === 'athletic_arena'
+            ? 15.6
+            : 14.8;
+      const uOffset = hash * 1.43;
 
-      for (let i = 0; i < pos.count; i += 3) {
-        const ny = norm.getY(i);
-        if (ny > 0.7) {
-          for (let k = 0; k < 3; k++) {
-            const idx = i + k;
-            roofPositions.push(pos.getX(idx), pos.getY(idx), pos.getZ(idx));
-            roofNormals.push(norm.getX(idx), norm.getY(idx), norm.getZ(idx));
-            roofColors.push(roofCol.r, roofCol.g, roofCol.b);
-          }
-        } else if (ny > -0.7) {
-          const nx = norm.getX(i);
-          const nz = norm.getZ(i);
-          const horiz = Math.hypot(nx, nz) || 1;
-          const tx = -nz / horiz;
-          const tz = nx / horiz;
-
-          for (let k = 0; k < 3; k++) {
-            const idx = i + k;
-            const px = pos.getX(idx);
-            const py = pos.getY(idx);
-            const pz = pos.getZ(idx);
-            wallPositions.push(px, py, pz);
-            wallNormals.push(nx, ny, nz);
-
-            const uCoord = (px * tx + pz * tz) / uScale;
-            const vCoord = (py - maxGround) / vScale;
-            wallUvs.push(uCoord, vCoord);
-
-            // Grounded vertical contact AO: slightly shaded at the base, crisp sunlit crown at top
-            const relH = THREE.MathUtils.clamp((py - minGround) / Math.max(4, b.height), 0, 1);
-            const ao = 0.79 + 0.21 * Math.pow(relH, 0.55);
-            wallColors.push(baseTintR * ao, baseTintG * ao, baseTintB * ao);
-          }
-        }
-      }
-
-      ext.dispose();
-
-      if (wallPositions.length) {
-        const wg = new THREE.BufferGeometry();
-        wg.setAttribute('position', new THREE.Float32BufferAttribute(wallPositions, 3));
-        wg.setAttribute('normal', new THREE.Float32BufferAttribute(wallNormals, 3));
-        wg.setAttribute('uv', new THREE.Float32BufferAttribute(wallUvs, 2));
-        wg.setAttribute('color', new THREE.Float32BufferAttribute(wallColors, 3));
-        wallBuckets[b.style].push(wg);
-      }
-
-      // Crisp architectural rooftop parapet cornice rim on every notable building
       const bw = maxX - minX;
       const bd = maxZ - minZ;
       const cx = sumX / b.poly.length;
       const cz = sumZ / b.poly.length;
+      const hasGroundLobby = Boolean(b.groundLobby) && !hasElevatedBase && b.height >= 7.0;
 
-      if (bw * bd > 110 && b.poly.length <= 28) {
+      // Attempt 3D pitched/hipped roof on homes & ERC coastal stucco buildings
+      let builtHipped = false;
+      if (b.roof === 'hipped' && (!b.holes || b.holes.length === 0)) {
+        const pitchCol = b.style === 'erc_coastal_stucco'
+          ? new THREE.Color('#b66247').lerp(roofCol, 0.34)
+          : roofCol.clone().lerp(new THREE.Color(hash > 0.45 ? '#ac5c44' : '#73685e'), 0.46);
+        builtHipped = appendHippedRoof(
+          b.poly,
+          cx,
+          cz,
+          topY,
+          b.roofRise ?? 2.1,
+          pitchCol,
+          pitchedPos,
+          pitchedNorm,
+          pitchedUv,
+          pitchedCol,
+        );
+      }
+
+      extrudeVolume(
+        b.poly,
+        b.holes,
+        baseY,
+        topY,
+        maxGround,
+        b.style,
+        uScale,
+        vScale,
+        uOffset,
+        wallCol,
+        trimCol,
+        accentCol,
+        glassCol,
+        hasGroundLobby,
+        hash,
+        roofCol,
+        !builtHipped,
+      );
+
+      // Real LiDAR-detected stepped upper building tier
+      if (b.upperTier && b.upperTier.poly.length >= 3 && b.upperTier.height > b.height + 2.4) {
+        const upTopY = maxGround + b.upperTier.height;
+        extrudeVolume(
+          b.upperTier.poly,
+          undefined,
+          topY - 0.6,
+          upTopY,
+          maxGround,
+          b.style,
+          uScale,
+          vScale,
+          uOffset + 0.25,
+          wallCol.clone().multiplyScalar(0.98),
+          trimCol.clone().multiplyScalar(0.98),
+          accentCol,
+          glassCol,
+          false,
+          hash,
+          roofCol.clone().multiplyScalar(0.95),
+          true,
+        );
+        appendParapetCoping(b.upperTier.poly, upTopY, 0.65, 0.55, copingCol, roofPositions, roofNormals, roofUvs, roofColors);
+      }
+
+      // Crisp parapet cornice rim on flat-roofed buildings
+      if (!builtHipped && bw * bd > 110 && b.poly.length <= 28) {
         appendParapetCoping(
           b.poly,
           topY,
@@ -335,12 +832,51 @@ export class BuildingSystem {
           copingCol,
           roofPositions,
           roofNormals,
+          roofUvs,
           roofColors,
         );
       }
 
-      // Rooftop mechanical penthouses & HVAC details on larger campus halls
-      if (bw * bd > 580 && b.style !== 'parking' && pointInPoly(cx, cz, b.poly)) {
+      // 3D architectural sun-brows, floor belt courses & protruding brutalist vertical concrete fins
+      if (b.poly.length <= 24 && bw * bd > 320 && b.style !== 'la_jolla_home' && b.style !== 'parking_deck') {
+        if (
+          b.height >= 12.0 &&
+          (b.style === 'plaza_stucco_glass' ||
+            b.style === 'lln_modern' ||
+            b.style === 'lab_curtainwall' ||
+            b.style === 'engineering_concrete' ||
+            b.style === 'hospital_tower')
+        ) {
+          appendBandLedges(b.poly, maxGround + 3.85, 0.45, 0.72, copingCol, roofPositions, roofNormals, roofUvs, roofColors);
+          if (b.style === 'engineering_concrete' || b.style === 'hospital_tower') {
+            for (let ly = maxGround + 7.6; ly < topY - 2.0; ly += 3.8) {
+              appendBandLedges(b.poly, ly, 0.34, 0.55, copingCol, roofPositions, roofNormals, roofUvs, roofColors);
+            }
+          }
+        } else if (b.style === 'brutalist_fins' && b.height >= 12.5) {
+          for (let ly = maxGround + 7.4; ly < topY - 2.0; ly += 7.4) {
+            appendBandLedges(b.poly, ly, 0.52, 0.78, copingCol.clone().multiplyScalar(0.94), roofPositions, roofNormals, roofUvs, roofColors);
+          }
+          if (b.height >= 16.0) {
+            appendBrutalistFins(b.poly, maxGround + 3.8, topY, wallCol, roofPositions, roofNormals, roofUvs, roofColors);
+          }
+        }
+      }
+
+      // RIMAC Arena signature curved silver barrel-vault steel roof
+      if (b.roof === 'vault' || bName.includes('rimac arena')) {
+        const rx = bw * 0.42;
+        const rz = bd * 0.42;
+        const vault = new THREE.CylinderGeometry(Math.min(rx, rz), Math.min(rx, rz), Math.max(bw, bd) * 0.84, 18, 1, false, 0, Math.PI);
+        vault.rotateZ(Math.PI / 2);
+        if (bd > bw) vault.rotateY(Math.PI / 2);
+        vault.scale(1, 0.24, 1);
+        vault.translate(cx, topY - 0.4, cz);
+        rimacVaultGeos.push(vault);
+      }
+
+      // Rooftop mechanical penthouses & HVAC details on large non-pitched campus halls
+      if (!builtHipped && !b.upperTier && bw * bd > 580 && b.style !== 'parking_deck' && b.roof !== 'vault' && pointInPolyWithHoles(cx, cz, b.poly, b.holes)) {
         const pw = Math.min(18, bw * 0.28);
         const pd = Math.min(18, bd * 0.28);
         const ph = b.height > 20 ? 3.2 : 2.1;
@@ -355,9 +891,9 @@ export class BuildingSystem {
           pentCol,
           roofPositions,
           roofNormals,
+          roofUvs,
           roofColors,
         );
-        // Secondary smaller HVAC unit beside penthouse
         if (bw > 24 && bd > 24) {
           appendBoxColored(
             cx + pw * 0.45,
@@ -369,17 +905,18 @@ export class BuildingSystem {
             copingCol.clone().multiplyScalar(0.82),
             roofPositions,
             roofNormals,
+            roofUvs,
             roofColors,
           );
         }
       }
 
       // Iconic UCSD Solar PV Canopy arrays on top of parking structures
-      if (b.style === 'parking' && bw > 22 && bd > 22) {
+      if (b.style === 'parking_deck' && bw > 22 && bd > 22) {
         const step = 13;
         for (let sx = minX + 10; sx <= maxX - 10; sx += step) {
           for (let sz = minZ + 10; sz <= maxZ - 10; sz += step) {
-            if (!pointInPoly(sx, sz, b.poly)) continue;
+            if (!pointInPolyWithHoles(sx, sz, b.poly, b.holes)) continue;
             const panel = new THREE.BoxGeometry(9.8, 0.22, 9.8);
             panel.rotateX(0.14);
             panel.translate(sx, topY + 2.8, sz);
@@ -393,7 +930,7 @@ export class BuildingSystem {
       }
     }
 
-    // Merge wall geometries per style (8 draw calls total for all 670+ buildings!)
+    // Merge wall geometries per archetype (12 PBR draw calls across the entire campus)
     for (const style of Object.keys(wallBuckets) as BuildingStyle[]) {
       const list = wallBuckets[style];
       if (!list.length) continue;
@@ -401,19 +938,7 @@ export class BuildingSystem {
       for (const g of list) g.dispose();
       if (!merged) continue;
 
-      const tex = textures.facades[style];
-      const mat = new THREE.MeshStandardMaterial({
-        map: tex.map,
-        bumpMap: tex.bumpMap,
-        bumpScale: style === 'brutalist' ? 0.14 : 0.08,
-        roughnessMap: tex.roughnessMap,
-        emissiveMap: tex.emissiveMap,
-        emissive: new THREE.Color('#ffd699'),
-        emissiveIntensity: 0.0,
-        vertexColors: true,
-        roughness: style === 'modern' ? 0.52 : style === 'research' ? 0.62 : 0.88,
-        metalness: style === 'modern' ? 0.22 : style === 'research' ? 0.14 : 0.04,
-      });
+      const mat = createFacadeMaterial(style, textures.facades[style]);
       this.materials.push(mat);
 
       const mesh = new THREE.Mesh(merged, mat);
@@ -422,13 +947,57 @@ export class BuildingSystem {
       this.group.add(mesh);
     }
 
-    // Single draw call for all rooftops, parapet copings, and mechanical penthouses
+    // Terracotta & coastal pitched/hipped roofs (1 draw call)
+    if (pitchedPos.length) {
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.Float32BufferAttribute(pitchedPos, 3));
+      pGeo.setAttribute('normal', new THREE.Float32BufferAttribute(pitchedNorm, 3));
+      pGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pitchedUv, 2));
+      pGeo.setAttribute('color', new THREE.Float32BufferAttribute(pitchedCol, 3));
+      const pMat = new THREE.MeshStandardMaterial({
+        map: textures.roofTerracotta.map,
+        bumpMap: textures.roofTerracotta.bumpMap,
+        bumpScale: 0.14,
+        vertexColors: true,
+        roughness: 0.86,
+        metalness: 0.02,
+      });
+      const pMesh = new THREE.Mesh(pGeo, pMat);
+      pMesh.castShadow = true;
+      pMesh.receiveShadow = true;
+      this.group.add(pMesh);
+    }
+
+    // RIMAC Arena curved metallic barrel vault roof
+    if (rimacVaultGeos.length) {
+      const mergedVault = mergeGeometries(rimacVaultGeos, false);
+      for (const g of rimacVaultGeos) g.dispose();
+      if (mergedVault) {
+        const vaultMesh = new THREE.Mesh(
+          mergedVault,
+          new THREE.MeshStandardMaterial({
+            color: '#c6cbd0',
+            roughness: 0.34,
+            metalness: 0.48,
+          }),
+        );
+        vaultMesh.castShadow = true;
+        vaultMesh.receiveShadow = true;
+        this.group.add(vaultMesh);
+      }
+    }
+
+    // Single draw call for all textured rooftops, parapet copings, and mechanical penthouses
     if (roofPositions.length) {
       const roofGeo = new THREE.BufferGeometry();
       roofGeo.setAttribute('position', new THREE.Float32BufferAttribute(roofPositions, 3));
       roofGeo.setAttribute('normal', new THREE.Float32BufferAttribute(roofNormals, 3));
+      roofGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roofUvs, 2));
       roofGeo.setAttribute('color', new THREE.Float32BufferAttribute(roofColors, 3));
       const roofMat = new THREE.MeshStandardMaterial({
+        map: textures.roofConcrete.map,
+        bumpMap: textures.roofConcrete.bumpMap,
+        bumpScale: 0.08,
         vertexColors: true,
         roughness: 0.9,
         metalness: 0.02,
@@ -490,9 +1059,28 @@ export class BuildingSystem {
       if (z < minZ) minZ = z;
       if (z > maxZ) maxZ = z;
     }
-    const box: ColliderBox = { minX, maxX, minZ, maxZ, poly, topY };
+    const box: ColliderBox = { minX, maxX, minZ, maxZ, poly, minY: -1000, topY };
     this.colliders.push(box);
     this.insertGrid(box);
+  }
+
+  isInsideAnyBuilding(x: number, z: number, pad = 1.0): boolean {
+    const cx = Math.floor(x / this.cellSize);
+    const cz = Math.floor(z / this.cellSize);
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const list = this.grid.get(`${cx + dx},${cz + dz}`);
+        if (!list) continue;
+        for (const box of list) {
+          if (box.minY > 2) continue;
+          if (x < box.minX - pad || x > box.maxX + pad || z < box.minZ - pad || z > box.maxZ + pad) {
+            continue;
+          }
+          if (pointInPolyWithHoles(x, z, box.poly, box.holes)) return true;
+        }
+      }
+    }
+    return false;
   }
 
   private insertGrid(box: ColliderBox): void {
@@ -527,7 +1115,7 @@ export class BuildingSystem {
         for (const box of list) {
           if (seen.has(box)) continue;
           seen.add(box);
-          if (y > box.topY - 0.5) continue;
+          if (y > box.topY - 0.5 || y + 1.65 < box.minY) continue;
           if (
             px < box.minX - radius ||
             px > box.maxX + radius ||
@@ -537,36 +1125,43 @@ export class BuildingSystem {
             continue;
           }
 
-          const inside = pointInPoly(px, pz, box.poly);
+          const inside = pointInPolyWithHoles(px, pz, box.poly, box.holes);
           let bestDistSq = Infinity;
           let bestNx = 0;
           let bestNz = 0;
           let closestX = px;
           let closestZ = pz;
 
-          for (let i = 0; i < box.poly.length; i++) {
-            const [ax, az] = box.poly[i];
-            const [bx, bz] = box.poly[(i + 1) % box.poly.length];
-            const ex = bx - ax;
-            const ez = bz - az;
-            const lenSq = ex * ex + ez * ez;
-            const t =
-              lenSq > 1e-6
-                ? Math.max(0, Math.min(1, ((px - ax) * ex + (pz - az) * ez) / lenSq))
-                : 0;
-            const qx = ax + t * ex;
-            const qz = az + t * ez;
-            const ddx = px - qx;
-            const ddz = pz - qz;
-            const distSq = ddx * ddx + ddz * ddz;
-            if (distSq < bestDistSq) {
-              bestDistSq = distSq;
-              closestX = qx;
-              closestZ = qz;
-              const len = Math.sqrt(lenSq) || 1;
-              bestNx = ez / len;
-              bestNz = -ex / len;
+          const checkRing = (ring: [number, number][]) => {
+            for (let i = 0; i < ring.length; i++) {
+              const [ax, az] = ring[i];
+              const [bx, bz] = ring[(i + 1) % ring.length];
+              const ex = bx - ax;
+              const ez = bz - az;
+              const lenSq = ex * ex + ez * ez;
+              const t =
+                lenSq > 1e-6
+                  ? Math.max(0, Math.min(1, ((px - ax) * ex + (pz - az) * ez) / lenSq))
+                  : 0;
+              const qx = ax + t * ex;
+              const qz = az + t * ez;
+              const ddx = px - qx;
+              const ddz = pz - qz;
+              const distSq = ddx * ddx + ddz * ddz;
+              if (distSq < bestDistSq) {
+                bestDistSq = distSq;
+                closestX = qx;
+                closestZ = qz;
+                const len = Math.sqrt(lenSq) || 1;
+                bestNx = ez / len;
+                bestNz = -ex / len;
+              }
             }
+          };
+
+          checkRing(box.poly);
+          if (box.holes) {
+            for (const hole of box.holes) checkRing(hole);
           }
 
           if (inside) {
@@ -599,4 +1194,19 @@ function pointInPoly(x: number, z: number, poly: [number, number][]): boolean {
     if (intersect) inside = !inside;
   }
   return inside;
+}
+
+function pointInPolyWithHoles(
+  x: number,
+  z: number,
+  poly: [number, number][],
+  holes?: [number, number][][],
+): boolean {
+  if (!pointInPoly(x, z, poly)) return false;
+  if (holes) {
+    for (const h of holes) {
+      if (pointInPoly(x, z, h)) return false;
+    }
+  }
+  return true;
 }

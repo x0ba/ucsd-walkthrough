@@ -1,12 +1,16 @@
 export type BuildingStyle =
-  | 'brutalist'
-  | 'sandstone'
-  | 'terracotta'
-  | 'modern'
-  | 'athletic'
-  | 'residential'
-  | 'parking'
-  | 'research';
+  | 'brutalist_fins'
+  | 'revelle_modern'
+  | 'plaza_stucco_glass'
+  | 'engineering_concrete'
+  | 'lab_curtainwall'
+  | 'lln_modern'
+  | 'erc_coastal_stucco'
+  | 'campus_residential'
+  | 'la_jolla_home'
+  | 'athletic_arena'
+  | 'parking_deck'
+  | 'hospital_tower';
 
 export type EmoteType = 'wave' | 'cheer' | 'dance';
 
@@ -14,19 +18,42 @@ export interface CampusBuilding {
   name?: string;
   style: BuildingStyle;
   height: number;
+  minHeight?: number;
   skipHero?: boolean;
+  roofColor?: string;
+  roof?: 'flat' | 'hipped' | 'vault';
+  roofRise?: number;
+  upperTier?: { poly: [number, number][]; height: number };
+  wallColor?: string;
+  trimColor?: string;
+  accentColor?: string;
+  glassColor?: string;
+  groundLobby?: boolean;
   poly: [number, number][];
+  holes?: [number, number][][];
 }
 
-export type RoadKind = 'pedestrian' | 'footway' | 'cycleway' | 'road' | 'trolley';
+export type RoadKind =
+  | 'arterial'
+  | 'campus_road'
+  | 'service'
+  | 'pedestrian'
+  | 'footway'
+  | 'steps'
+  | 'cycleway'
+  | 'trolley';
 
 export interface CampusRoad {
   kind: RoadKind;
   name?: string;
+  width?: number;
+  bridge?: boolean;
+  layer?: number;
+  stepCount?: number;
   pts: [number, number][];
 }
 
-export type AreaKind = 'lawn' | 'forest' | 'plaza' | 'water';
+export type AreaKind = 'lawn' | 'forest' | 'plaza' | 'water' | 'parking' | 'court' | 'track';
 
 export interface CampusArea {
   kind: AreaKind;
@@ -48,15 +75,22 @@ export interface CampusLandmarks {
   rimacArena: [number, number];
   rimacField: [number, number];
   centerHall: [number, number];
+  epstein: [number, number];
   trolleyStation: [number, number];
+  trolleyHeading: number;
+  colleges: Record<string, [number, number]>;
+  libraryWalkPts: [number, number][];
 }
+
+/** [x, z, heightMeters, crownRadiusMeters, speciesCode(0=euc,1=pine/oak,2=palm,3=ornamental)] */
+export type CampusTree = [number, number, number, number, number];
 
 export interface CampusData {
   origin: { lat: number; lon: number };
   buildings: CampusBuilding[];
   roads: CampusRoad[];
   areas: CampusArea[];
-  trees: [number, number][];
+  trees: CampusTree[];
   landmarks: CampusLandmarks;
   snakePath: [number, number][];
 }
@@ -69,7 +103,26 @@ export interface TerrainData {
   minZ: number;
   maxZ: number;
   originElev: number;
+  scale?: number;
+  format?: 'int16-bin';
   heights: number[];
+}
+
+export interface SourcesManifest {
+  lidarReturns: number;
+  lidarNodes: number;
+  lidarDataset: string;
+  groundImageTiles?: number;
+  groundImageSource: string;
+  osmElements: number;
+  buildingsCount: number;
+  lidarHeightBuildingsCount: number;
+  routesCount: number;
+  areasCount: number;
+  treesCount: number;
+  referenceImagesCount?: number;
+  referenceSourceUrls?: number;
+  referenceImageSource?: string;
 }
 
 export type TimePreset = 'golden' | 'noon' | 'gloom' | 'night' | 'live';

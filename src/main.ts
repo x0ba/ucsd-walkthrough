@@ -4,6 +4,7 @@ import type {
   CampusData,
   EmoteType,
   MovementMode,
+  SourcesManifest,
   TerrainData,
   TimePreset,
 } from './world/types';
@@ -32,6 +33,23 @@ async function loadJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+async function loadTerrainWithBin(): Promise<TerrainData> {
+  const meta = await loadJson<TerrainData>('./data/terrain.json');
+  if (meta.format === 'int16-bin') {
+    const res = await fetch('./data/terrain.bin');
+    if (!res.ok) throw new Error(`Failed to load ./data/terrain.bin: ${res.status}`);
+    const buf = await res.arrayBuffer();
+    const q = new Int16Array(buf);
+    const scale = meta.scale ?? 0.02;
+    const heights = new Array<number>(q.length);
+    for (let i = 0; i < q.length; i++) {
+      heights[i] = q[i] * scale;
+    }
+    return { ...meta, heights };
+  }
+  return meta;
+}
+
 function isTypingInInput(): boolean {
   const el = document.activeElement;
   return (
@@ -51,13 +69,14 @@ async function boot(): Promise<void> {
     bootStatus.textContent = msg;
   };
 
-  setProgress(0.18, 'Loading La Jolla terrain and campus map');
-  const [terrainData, campusData] = await Promise.all([
-    loadJson<TerrainData>('./data/terrain.json'),
+  setProgress(0.18, 'Loading USGS LiDAR terrain & campus map');
+  const [terrainData, campusData, sources] = await Promise.all([
+    loadTerrainWithBin(),
     loadJson<CampusData>('./data/campus.json'),
+    loadJson<SourcesManifest>('./data/sources.json').catch(() => undefined),
   ]);
 
-  setProgress(0.45, 'Constructing UC San Diego campus and coastline');
+  setProgress(0.45, 'Painting UC San Diego campus textures & coastline');
 
   const canvas = document.getElementById('campus-canvas') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({
@@ -80,11 +99,11 @@ async function boot(): Promise<void> {
     6800,
   );
 
+  const textures = createProceduralTextures();
   const terrain = new TerrainSystem(terrainData);
-  terrain.applyCampusGroundTexture(campusData);
+  terrain.applyCampusGroundTexture(campusData, textures);
   scene.add(terrain.mesh, terrain.oceanMesh);
 
-  const textures = createProceduralTextures();
   const buildings = new BuildingSystem(campusData.buildings, terrain, textures);
   scene.add(buildings.group);
 
@@ -110,7 +129,7 @@ async function boot(): Promise<void> {
   );
   scene.add(landmarks.group);
 
-  const living = new LivingCampusSystem(terrain);
+  const living = new LivingCampusSystem(terrain, campusData.roads);
   scene.add(living.group);
 
   const atmosphere = new AtmosphereSystem(scene, renderer, camera);
@@ -124,9 +143,9 @@ async function boot(): Promise<void> {
 
   const player = new PlayerController(terrain);
   const cameraSys = new CameraSystem();
-  const zones = createCampusZones(campusData.landmarks);
+  const zones = createCampusZones(campusData.landmarks, buildings);
   const areaTracker = new AreaTracker(zones);
-  const stuart = new StuartHuntSystem(campusData.landmarks, terrain);
+  const stuart = new StuartHuntSystem(campusData.landmarks, terrain, campusData.snakePath, buildings);
   scene.add(stuart.group);
 
   const minimap = new MinimapRenderer(campusData);
@@ -180,15 +199,15 @@ async function boot(): Promise<void> {
       appState = 'customizer';
       customizerYaw = 0.18;
       // Stand on Library Walk facing south so the character faces camera with Geisel Library rising behind them
-      player.teleport(0, 68, Math.PI, terrain);
+      player.teleport(1.8, 68, Math.PI, terrain, buildings);
       character.group.visible = true;
       cameraSys.snapToCustomizer(player, customizerYaw);
     },
     onCloseCustomizer: () => {
       appState = 'playing';
-      player.teleport(-2.2, 108, 0, terrain);
+      player.teleport(2.4, 114, 0, terrain, buildings);
       cameraSys.snapToGame(player, terrain);
-      const entered = areaTracker.update(-2.2, 108);
+      const entered = areaTracker.update(2.4, 114);
       if (entered) hud.showAreaBanner(entered);
     },
     onAvatarChange: (cfg) => {
@@ -201,9 +220,9 @@ async function boot(): Promise<void> {
     onTogglePerspective: togglePerspective,
     onTimePresetChange: setPreset,
     onTeleport: (x, z, yaw) => {
-      player.teleport(x, z, yaw, terrain);
+      player.teleport(x, z, yaw, terrain, buildings);
       cameraSys.snapToGame(player, terrain);
-      const entered = areaTracker.update(x, z);
+      const entered = areaTracker.update(player.position.x, player.position.z);
       if (entered) {
         hud.showAreaBanner(entered);
         mpClient?.setZone(entered.name);
@@ -226,7 +245,7 @@ async function boot(): Promise<void> {
       if (pkt) hud.appendChat(pkt.name, pkt.text);
     },
     onEmote: triggerEmote,
-  });
+  }, sources);
 
   mpClient = new MultiplayerClient(hud.getAvatarConfig(), {
     onPeerProfile: (prof) => {
@@ -379,11 +398,14 @@ async function boot(): Promise<void> {
   (window as unknown as Record<string, unknown>).__ucsd = {
     player,
     terrain,
+    buildings,
+    camera,
+    cameraSys,
     mpClient,
     remotePlayers,
     setPreset,
     teleport: (x: number, z: number, yaw = 0) => {
-      player.teleport(x, z, yaw, terrain);
+      player.teleport(x, z, yaw, terrain, buildings);
       cameraSys.snapToGame(player, terrain);
     },
     enterGame: () => {
@@ -398,7 +420,7 @@ async function boot(): Promise<void> {
 
   const animate = (now: number) => {
     requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    const dt = Math.max(0.001, Math.min(0.05, (now - lastTime) / 1000));
     lastTime = now;
     elapsed += dt;
 

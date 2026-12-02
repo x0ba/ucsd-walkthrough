@@ -10,14 +10,62 @@ function resamplePolyline(pts: [number, number][], stepMeters: number): [number,
     const [x0, z0] = pts[i];
     const [x1, z1] = pts[i + 1];
     const dist = Math.hypot(x1 - x0, z1 - z0);
+    if (dist < 0.05) continue;
     const steps = Math.max(1, Math.ceil(dist / stepMeters));
     for (let s = 0; s < steps; s++) {
       const t = s / steps;
       sampled.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]);
     }
   }
-  sampled.push(pts[pts.length - 1]);
+  if (pts.length) sampled.push(pts[pts.length - 1]);
   return sampled;
+}
+
+function computeClampedMiter(
+  sampled: [number, number][],
+  i: number,
+): [number, number] {
+  const prev = sampled[Math.max(0, i - 1)];
+  const cur = sampled[i];
+  const next = sampled[Math.min(sampled.length - 1, i + 1)];
+
+  let dx1 = cur[0] - prev[0];
+  let dz1 = cur[1] - prev[1];
+  const l1 = Math.hypot(dx1, dz1);
+  if (l1 > 1e-5) {
+    dx1 /= l1;
+    dz1 /= l1;
+  }
+
+  let dx2 = next[0] - cur[0];
+  let dz2 = next[1] - cur[1];
+  const l2 = Math.hypot(dx2, dz2);
+  if (l2 > 1e-5) {
+    dx2 /= l2;
+    dz2 /= l2;
+  }
+
+  if (l1 <= 1e-5) return [-dz2, dx2];
+  if (l2 <= 1e-5) return [-dz1, dx1];
+
+  const n1x = -dz1;
+  const n1z = dx1;
+  const n2x = -dz2;
+  const n2z = dx2;
+  let mx = n1x + n2x;
+  let mz = n1z + n2z;
+  const mLen = Math.hypot(mx, mz);
+  if (mLen < 1e-4) return [n1x, n1z];
+  mx /= mLen;
+  mz /= mLen;
+  const dot = mx * n1x + mz * n1z;
+  const scale = Math.min(1.6, 1 / Math.max(0.35, dot));
+  return [mx * scale, mz * scale];
+}
+
+function stripUv(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (geo.hasAttribute('uv')) geo.deleteAttribute('uv');
+  return geo;
 }
 
 function buildDrapedRibbon(
@@ -25,11 +73,10 @@ function buildDrapedRibbon(
   halfWidth: number,
   yOffset: number,
   terrain: TerrainSystem,
-  stepMeters = 3.0,
+  stepMeters = 2.0,
   uvLengthScale = 8.0,
 ): THREE.BufferGeometry | null {
   if (pts.length < 2) return null;
-
   const sampled = resamplePolyline(pts, stepMeters);
   if (sampled.length < 2) return null;
 
@@ -40,34 +87,25 @@ function buildDrapedRibbon(
 
   for (let i = 0; i < sampled.length; i++) {
     const [x, z] = sampled[i];
-    if (i > 0) {
-      accLen += Math.hypot(x - sampled[i - 1][0], z - sampled[i - 1][1]);
-    }
-    const prev = sampled[Math.max(0, i - 1)];
-    const next = sampled[Math.min(sampled.length - 1, i + 1)];
-    let dx = next[0] - prev[0];
-    let dz = next[1] - prev[1];
-    const len = Math.hypot(dx, dz) || 1;
-    dx /= len;
-    dz /= len;
-    const nx = -dz;
-    const nz = dx;
+    if (i > 0) accLen += Math.hypot(x - sampled[i - 1][0], z - sampled[i - 1][1]);
+    const [mx, mz] = computeClampedMiter(sampled, i);
 
-    const lx = x + nx * halfWidth;
-    const lz = z + nz * halfWidth;
-    const rx = x - nx * halfWidth;
-    const rz = z - nz * halfWidth;
+    const lx = x + mx * halfWidth;
+    const lz = z + mz * halfWidth;
+    const rx = x - mx * halfWidth;
+    const rz = z - mz * halfWidth;
 
+    const cy = terrain.getGroundHeight(x, z) + yOffset + 0.02;
     const ly = terrain.getGroundHeight(lx, lz) + yOffset;
-    const cy = terrain.getGroundHeight(x, z) + yOffset + 0.03;
     const ry = terrain.getGroundHeight(rx, rz) + yOffset;
 
     positions.push(lx, ly, lz, x, cy, z, rx, ry, rz);
-    uvs.push(0, accLen / uvLengthScale, 0.5, accLen / uvLengthScale, 1, accLen / uvLengthScale);
+
+    const v = accLen / uvLengthScale;
+    uvs.push(0, v, 0.5, v, 1, v);
 
     if (i < sampled.length - 1) {
       const b = i * 3;
-      // Upward (+Y) counter-clockwise winding so front faces are never culled
       indices.push(
         b, b + 3, b + 1, b + 1, b + 3, b + 4,
         b + 1, b + 4, b + 2, b + 2, b + 4, b + 5,
@@ -83,65 +121,353 @@ function buildDrapedRibbon(
   return geo;
 }
 
-function buildViaductDeck(
+function buildStaircase(
   pts: [number, number][],
   halfWidth: number,
-  deckOffset: number,
   terrain: TerrainSystem,
-): { deck: THREE.BufferGeometry; piers: THREE.BufferGeometry[]; rails: THREE.BufferGeometry[] } | null {
+): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [];
+  if (pts.length < 2) return parts;
+
+  for (let s = 0; s < pts.length - 1; s++) {
+    const [ax, az] = pts[s];
+    const [bx, bz] = pts[s + 1];
+    const len = Math.hypot(bx - ax, bz - az);
+    if (len < 0.8) continue;
+
+    const ay = terrain.getGroundHeight(ax, az);
+    const by = terrain.getGroundHeight(bx, bz);
+    const rise = Math.abs(by - ay);
+    const numSteps = Math.max(2, Math.min(48, Math.round(Math.max(rise / 0.18, len / 0.55))));
+    const stepRun = len / numSteps;
+    const yaw = Math.atan2(bx - ax, bz - az);
+
+    for (let k = 0; k < numSteps; k++) {
+      const t = (k + 0.5) / numSteps;
+      const sx = ax + (bx - ax) * t;
+      const sz = az + (bz - az) * t;
+      const surfaceY = Math.max(THREE.MathUtils.lerp(ay, by, t), terrain.getGroundHeight(sx, sz));
+      const topY = surfaceY + 0.08;
+      const treadH = Math.max(0.85, rise / numSteps + 0.65);
+
+      const tread = new THREE.BoxGeometry(halfWidth * 2, treadH, stepRun + 0.08);
+      tread.rotateY(yaw);
+      tread.translate(sx, topY - treadH * 0.5, sz);
+      parts.push(stripUv(tread));
+    }
+
+    // Grounded side cheek curbs
+    const slope = Math.atan2(by - ay, len);
+    const diagLen = Math.hypot(len, by - ay);
+    const nx = -(bz - az) / len;
+    const nz = (bx - ax) / len;
+    for (const side of [-1, 1]) {
+      const curb = new THREE.BoxGeometry(0.26, 0.85, diagLen + 0.25);
+      curb.rotateX(-slope);
+      curb.rotateY(yaw);
+      curb.translate(
+        (ax + bx) * 0.5 + nx * side * (halfWidth + 0.11),
+        (ay + by) * 0.5 - 0.10,
+        (az + bz) * 0.5 + nz * side * (halfWidth + 0.11),
+      );
+      parts.push(stripUv(curb));
+    }
+  }
+  return parts;
+}
+
+function buildBridgeDeck(
+  pts: [number, number][],
+  halfWidth: number,
+  terrain: TerrainSystem,
+  isRoad: boolean,
+): {
+  deckTop: THREE.BufferGeometry;
+  structure: THREE.BufferGeometry[];
+  walkPts: [number, number, number][];
+} | null {
   if (pts.length < 2) return null;
-  const sampled = resamplePolyline(pts, 4.5);
+  const sampled = resamplePolyline(pts, 3.0);
   if (sampled.length < 2) return null;
 
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  const piers: THREE.BufferGeometry[] = [];
-  const rails: THREE.BufferGeometry[] = [];
-  let accLen = 0;
-  let nextPierDist = 12;
+  let totalLen = 0;
+  const cumLen = [0];
+  for (let i = 1; i < sampled.length; i++) {
+    totalLen += Math.hypot(sampled[i][0] - sampled[i - 1][0], sampled[i][1] - sampled[i - 1][1]);
+    cumLen.push(totalLen);
+  }
+  if (totalLen < 6) return null;
+
+  const startY = terrain.getGroundHeight(sampled[0][0], sampled[0][1]) + 0.12;
+  const endY = terrain.getGroundHeight(sampled[sampled.length - 1][0], sampled[sampled.length - 1][1]) + 0.12;
+
+  let minGroundUnder = Infinity;
+  for (let i = 0; i < sampled.length; i++) {
+    const gy = terrain.getGroundHeight(sampled[i][0], sampled[i][1]);
+    if (gy < minGroundUnder) minGroundUnder = gy;
+  }
+  const hasCanyonSpan =
+    totalLen > 14 && (isRoad || minGroundUnder < Math.min(startY, endY) - 1.5);
+
+  if (!hasCanyonSpan) {
+    const flatGeo = buildDrapedRibbon(pts, halfWidth, 0.08, terrain, 2.0, 7.0);
+    if (!flatGeo) return null;
+    const walkPts: [number, number, number][] = sampled.map(([x, z]) => [
+      x,
+      terrain.getGroundHeight(x, z) + 0.08,
+      z,
+    ]);
+    return { deckTop: flatGeo, structure: [], walkPts };
+  }
+
+  const topPos: number[] = [];
+  const topUvs: number[] = [];
+  const topIdx: number[] = [];
+  const structure: THREE.BufferGeometry[] = [];
+  const walkPts: [number, number, number][] = [];
+
+  const girderPos: number[] = [];
+  const girderIdx: number[] = [];
+  let nextPier = 14;
 
   for (let i = 0; i < sampled.length; i++) {
     const [x, z] = sampled[i];
-    if (i > 0) {
-      accLen += Math.hypot(x - sampled[i - 1][0], z - sampled[i - 1][1]);
-    }
-    const prev = sampled[Math.max(0, i - 1)];
-    const next = sampled[Math.min(sampled.length - 1, i + 1)];
-    let dx = next[0] - prev[0];
-    let dz = next[1] - prev[1];
-    const len = Math.hypot(dx, dz) || 1;
-    dx /= len;
-    dz /= len;
-    const nx = -dz;
-    const nz = dx;
+    const frac = cumLen[i] / totalLen;
+    const groundY = terrain.getGroundHeight(x, z);
+    const linearY = THREE.MathUtils.lerp(startY, endY, frac);
+    // Gentle parabolic arch lift over canyons/roads beneath, flush at abutments
+    const archLift = Math.sin(frac * Math.PI) * Math.min(3.8, totalLen * 0.045);
+    const deckY = Math.max(linearY + archLift, groundY + (frac > 0.12 && frac < 0.88 ? 0.35 : 0.08));
 
-    const lx = x + nx * halfWidth;
-    const lz = z + nz * halfWidth;
-    const rx = x - nx * halfWidth;
-    const rz = z - nz * halfWidth;
+    walkPts.push([x, deckY, z]);
 
-    const cy = terrain.getGroundHeight(x, z) + deckOffset;
-    positions.push(lx, cy, lz, rx, cy, rz);
-    uvs.push(0, accLen / 6, 1, accLen / 6);
+    const [mx, mz] = computeClampedMiter(sampled, i);
+    const lx = x + mx * halfWidth;
+    const lz = z + mz * halfWidth;
+    const rx = x - mx * halfWidth;
+    const rz = z - mz * halfWidth;
+
+    topPos.push(lx, deckY, lz, rx, deckY, rz);
+    topUvs.push(0, cumLen[i] / 8, 1, cumLen[i] / 8);
+
+    // Concrete underside & curb parapets
+    const soffitY = deckY - (isRoad ? 0.75 : 0.48);
+    const railY = deckY + (isRoad ? 0.85 : 0.95);
+    girderPos.push(
+      lx, soffitY, lz,
+      rx, soffitY, rz,
+      lx, railY, lz,
+      rx, railY, rz,
+    );
 
     if (i < sampled.length - 1) {
       const b = i * 2;
+      topIdx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+
+      const g = i * 4;
+      // Underside soffit + left outer wall + right outer wall
+      girderIdx.push(
+        g, g + 1, g + 4, g + 1, g + 5, g + 4,
+        g, g + 4, g + 2, g + 2, g + 4, g + 6,
+        g + 1, g + 3, g + 5, g + 3, g + 7, g + 5,
+      );
+    }
+
+    if (totalLen > 18 && cumLen[i] >= nextPier && cumLen[i] <= totalLen - 10) {
+      nextPier += 24;
+      const clearance = deckY - groundY;
+      if (clearance > 1.8) {
+        const pH = clearance + 2.5;
+        const pier = new THREE.CylinderGeometry(0.45, 0.58, pH, 8);
+        pier.translate(x, groundY + pH * 0.5 - 2.0, z);
+        structure.push(stripUv(pier));
+      }
+    }
+  }
+
+  const deckTop = new THREE.BufferGeometry();
+  deckTop.setAttribute('position', new THREE.Float32BufferAttribute(topPos, 3));
+  deckTop.setAttribute('uv', new THREE.Float32BufferAttribute(topUvs, 2));
+  deckTop.setIndex(topIdx);
+  deckTop.computeVertexNormals();
+
+  const girderGeo = new THREE.BufferGeometry();
+  girderGeo.setAttribute('position', new THREE.Float32BufferAttribute(girderPos, 3));
+  girderGeo.setIndex(girderIdx);
+  girderGeo.computeVertexNormals();
+  structure.push(girderGeo);
+
+  return { deckTop, structure, walkPts };
+}
+
+function buildUnifiedViaduct(
+  tracks: [number, number][][],
+  terrain: TerrainSystem,
+): {
+  deck: THREE.BufferGeometry;
+  girders: THREE.BufferGeometry;
+  piers: THREE.BufferGeometry[];
+  masts: THREE.BufferGeometry[];
+  rails: THREE.BufferGeometry[];
+  routes3D: THREE.Vector3[][];
+} | null {
+  if (!tracks.length) return null;
+  const sortedTracks = [...tracks].sort((a, b) => b.length - a.length);
+  const primary = resamplePolyline(sortedTracks[0], 4.5);
+  if (primary.length < 2) return null;
+
+  // Compute unified centerline between parallel NB/SB Blue Line tracks when both are present
+  const otherSampled = sortedTracks.length > 1 ? resamplePolyline(sortedTracks[1], 4.5) : [];
+  const centerline: [number, number][] = primary.map(([px, pz]) => {
+    if (!otherSampled.length) return [px, pz];
+    let bestD = 14.0;
+    let bx = px;
+    let bz = pz;
+    for (const [ox, oz] of otherSampled) {
+      const d = Math.hypot(ox - px, oz - pz);
+      if (d < bestD) {
+        bestD = d;
+        bx = ox;
+        bz = oz;
+      }
+    }
+    return [(px + bx) * 0.5, (pz + bz) * 0.5];
+  });
+
+  const halfWidth = 4.9;
+  const trackHalfSep = 2.05;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const girderPos: number[] = [];
+  const girderIdx: number[] = [];
+  const piers: THREE.BufferGeometry[] = [];
+  const masts: THREE.BufferGeometry[] = [];
+  const rails: THREE.BufferGeometry[] = [];
+  const routeNB: THREE.Vector3[] = [];
+  const routeSB: THREE.Vector3[] = [];
+
+  // Smooth ground profile so the twin-track viaduct sweeps smoothly ~9.5m over Pepper Canyon / Voigt / Gilman
+  const rawDeckHeights = centerline.map(([x, z]) => {
+    const gY = terrain.getGroundHeight(x, z);
+    const elevatedWeight =
+      THREE.MathUtils.smoothstep(z, -580, -320) * (1 - THREE.MathUtils.smoothstep(z, 680, 960));
+    return gY + THREE.MathUtils.lerp(2.2, 9.6, elevatedWeight);
+  });
+
+  const smoothPass = (arr: number[], radius: number): number[] =>
+    arr.map((_, i) => {
+      let sum = 0;
+      let wSum = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const idx = Math.max(0, Math.min(arr.length - 1, i + k));
+        const w = radius + 1 - Math.abs(k);
+        sum += arr[idx] * w;
+        wSum += w;
+      }
+      return sum / wSum;
+    });
+
+  let smoothHeights = smoothPass(smoothPass(rawDeckHeights, 6), 6);
+  // Guarantee minimum viaduct clearance over ground underneath
+  smoothHeights = smoothHeights.map((h, i) => {
+    const [x, z] = centerline[i];
+    const gY = terrain.getGroundHeight(x, z);
+    const inCorridor = z > -420 && z < 760;
+    return Math.max(h, gY + (inCorridor ? 4.8 : 1.6));
+  });
+
+  let accLen = 0;
+  let nextPierDist = 16;
+
+  for (let i = 0; i < centerline.length; i++) {
+    const [x, z] = centerline[i];
+    if (i > 0) accLen += Math.hypot(x - centerline[i - 1][0], z - centerline[i - 1][1]);
+    const [mx, mz] = computeClampedMiter(centerline, i);
+    const lenM = Math.hypot(mx, mz) || 1;
+    const nx = mx / lenM;
+    const nz = mz / lenM;
+
+    const cy = smoothHeights[i];
+    routeNB.push(new THREE.Vector3(x + nx * trackHalfSep, cy + 0.16, z + nz * trackHalfSep));
+    routeSB.push(new THREE.Vector3(x - nx * trackHalfSep, cy + 0.16, z - nz * trackHalfSep));
+
+    const lx = x + mx * halfWidth;
+    const lz = z + mz * halfWidth;
+    const rx = x - mx * halfWidth;
+    const rz = z - mz * halfWidth;
+
+    positions.push(lx, cy, lz, rx, cy, rz);
+    uvs.push(0, accLen / 6, 1, accLen / 6);
+
+    // Unified concrete box-girder soffit + outer concrete safety parapets
+    const soffitY = cy - 1.75;
+    const railY = cy + 0.9;
+    girderPos.push(
+      lx, soffitY, lz,
+      rx, soffitY, rz,
+      lx, railY, lz,
+      rx, railY, rz,
+    );
+
+    if (i < centerline.length - 1) {
+      const b = i * 2;
       indices.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+      const g = i * 4;
+      girderIdx.push(
+        g, g + 1, g + 4, g + 1, g + 5, g + 4,
+        g, g + 4, g + 2, g + 2, g + 4, g + 6,
+        g + 1, g + 3, g + 5, g + 3, g + 7, g + 5,
+      );
+
+      // Four steel rails (2 tracks side-by-side at -trackHalfSep and +trackHalfSep)
+      const [nxPt, nzPt] = centerline[i + 1];
+      const segLen = Math.hypot(nxPt - x, nzPt - z);
+      const segYaw = Math.atan2(nxPt - x, nzPt - z);
+      const nyPt = smoothHeights[i + 1];
+      const segPitch = Math.atan2(nyPt - cy, segLen);
+      for (const trackOff of [-trackHalfSep, trackHalfSep]) {
+        for (const rOff of [-0.72, 0.72]) {
+          const lat = trackOff + rOff;
+          const rail = new THREE.BoxGeometry(0.11, 0.14, segLen + 0.15);
+          rail.rotateX(-segPitch);
+          rail.rotateY(segYaw);
+          rail.translate(
+            (x + nxPt) * 0.5 + nx * lat,
+            (cy + nyPt) * 0.5 + 0.08,
+            (z + nzPt) * 0.5 + nz * lat,
+          );
+          rails.push(stripUv(rail));
+        }
+      }
     }
 
     if (accLen >= nextPierDist) {
-      nextPierDist += 24;
+      nextPierDist += 28;
       const gY = terrain.getGroundHeight(x, z);
-      const pierH = Math.max(2.6, cy - gY + 3.0);
-      const pierGeo = new THREE.CylinderGeometry(0.68, 0.92, pierH, 10);
-      pierGeo.translate(x, gY + pierH * 0.5 - 2.5, z);
-      piers.push(pierGeo);
+      const pierH = Math.max(2.6, cy - 1.6 - gY + 3.0);
+      const pierGeo = new THREE.CylinderGeometry(0.92, 1.18, pierH, 10);
+      pierGeo.translate(x, gY + pierH * 0.5 - 2.6, z);
+      piers.push(stripUv(pierGeo));
 
-      // Overhead Blue Line catenary mast pole
-      const mast = new THREE.CylinderGeometry(0.11, 0.14, 5.4, 6);
-      mast.translate(x + nx * (halfWidth - 0.25), cy + 2.7, z + nz * (halfWidth - 0.25));
-      rails.push(mast);
+      // Hammerhead concrete pier cap supporting the wide twin-track deck
+      const nextPt = centerline[Math.min(centerline.length - 1, i + 1)];
+      const prevPt = centerline[Math.max(0, i - 1)];
+      const segYaw = Math.atan2(nextPt[0] - prevPt[0], nextPt[1] - prevPt[1]);
+      const cap = new THREE.BoxGeometry(halfWidth * 1.85, 0.95, 1.8);
+      cap.rotateY(segYaw);
+      cap.translate(x, cy - 1.9, z);
+      piers.push(stripUv(cap));
+
+      // Center catenary portal pole + cross-arm spanning both tracks
+      const mast = new THREE.CylinderGeometry(0.11, 0.15, 5.8, 6);
+      mast.translate(x, cy + 2.9, z);
+      masts.push(stripUv(mast));
+
+      const crossArm = new THREE.BoxGeometry(trackHalfSep * 2.2, 0.14, 0.16);
+      crossArm.rotateY(segYaw);
+      crossArm.translate(x, cy + 5.45, z);
+      masts.push(stripUv(crossArm));
     }
   }
 
@@ -150,7 +476,14 @@ function buildViaductDeck(
   deck.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   deck.setIndex(indices);
   deck.computeVertexNormals();
-  return { deck, piers, rails };
+
+  const girders = new THREE.BufferGeometry();
+  girders.setAttribute('position', new THREE.Float32BufferAttribute(girderPos, 3));
+  girders.setIndex(girderIdx);
+  girders.computeVertexNormals();
+
+  routeSB.reverse();
+  return { deck, girders, piers, masts, rails, routes3D: [routeNB, routeSB] };
 }
 
 function pointInPoly(x: number, z: number, poly: [number, number][]): boolean {
@@ -166,7 +499,7 @@ function pointInPoly(x: number, z: number, poly: [number, number][]): boolean {
 
 export class RoadsAndAreasSystem {
   readonly group = new THREE.Group();
-  readonly trolleyRoutes: [number, number][][] = [];
+  readonly trolleyRoutes: THREE.Vector3[][] = [];
   readonly grassTimeUniform = { value: 0 };
 
   constructor(
@@ -176,79 +509,143 @@ export class RoadsAndAreasSystem {
     textures: ProceduralTextures,
   ) {
     const roadBuckets: Record<RoadKind, THREE.BufferGeometry[]> = {
-      road: [],
+      arterial: [],
+      campus_road: [],
+      service: [],
       pedestrian: [],
       footway: [],
+      steps: [],
       cycleway: [],
       trolley: [],
     };
-    const pierGeos: THREE.BufferGeometry[] = [];
+    const plazaWalkGeos: THREE.BufferGeometry[] = [];
+    const concreteStructGeos: THREE.BufferGeometry[] = [];
     const mastGeos: THREE.BufferGeometry[] = [];
+    const railGeos: THREE.BufferGeometry[] = [];
 
     const roadSpecs: Record<RoadKind, { hw: number; yOff: number; uvLen: number }> = {
-      road: { hw: 4.1, yOff: 0.22, uvLen: 10.0 },
-      pedestrian: { hw: 4.8, yOff: 0.28, uvLen: 6.5 },
-      footway: { hw: 1.5, yOff: 0.2, uvLen: 6.0 },
-      cycleway: { hw: 1.85, yOff: 0.24, uvLen: 8.0 },
-      trolley: { hw: 3.1, yOff: 2.2, uvLen: 8.0 },
+      arterial: { hw: 6.5, yOff: 0.05, uvLen: 14.0 },
+      campus_road: { hw: 4.1, yOff: 0.055, uvLen: 10.0 },
+      service: { hw: 2.0, yOff: 0.045, uvLen: 8.0 },
+      pedestrian: { hw: 3.6, yOff: 0.075, uvLen: 7.0 },
+      footway: { hw: 1.25, yOff: 0.06, uvLen: 6.0 },
+      steps: { hw: 1.6, yOff: 0.06, uvLen: 4.0 },
+      cycleway: { hw: 1.45, yOff: 0.07, uvLen: 8.0 },
+      trolley: { hw: 2.9, yOff: 9.2, uvLen: 8.0 },
     };
 
-    // Hero continuous Library Walk promenade connecting Geisel south approach to Price Center & Center Hall
-    const mainLibraryWalk = buildDrapedRibbon(
+    // Connect real OSM Library Walk northern terminus (~[1.7, 96.2]) seamlessly up to Geisel south ramp ([0.6, 51])
+    const northLwConnector = buildDrapedRibbon(
       [
-        [0.0, 54],
-        [0.6, 86],
-        [1.4, 130],
-        [2.2, 185],
-        [3.5, 250],
-        [4.5, 340],
+        [1.2, 50],
+        [1.5, 74],
+        [1.7, 97],
       ],
-      7.4,
-      0.3,
+      6.1,
+      0.08,
       terrain,
-      2.2,
+      2.0,
       7.0,
     );
-    if (mainLibraryWalk) roadBuckets.pedestrian.push(mainLibraryWalk);
+    if (northLwConnector) roadBuckets.pedestrian.push(northLwConnector);
+
+    const trolleyTracks: [number, number][][] = [];
 
     for (const r of roads) {
-      if (r.kind === 'footway') continue; // Crisp at 4096px in stylized ground albedo
+      if (r.pts.length < 2) continue;
+      const spec = roadSpecs[r.kind];
+      const hw = r.kind === 'cycleway' ? 1.15 : r.width ? r.width * 0.5 : spec.hw;
+      const lname = (r.name || '').toLowerCase();
 
       if (r.kind === 'trolley') {
-        if (r.pts.length >= 4) this.trolleyRoutes.push(r.pts);
-        const built = buildViaductDeck(r.pts, roadSpecs.trolley.hw, roadSpecs.trolley.yOff, terrain);
-        if (built) {
-          roadBuckets.trolley.push(built.deck);
-          pierGeos.push(...built.piers);
-          mastGeos.push(...built.rails);
+        trolleyTracks.push(r.pts);
+        continue;
+      }
+
+      if (r.kind === 'steps') {
+        const stairParts = buildStaircase(r.pts, hw, terrain);
+        roadBuckets.steps.push(...stairParts);
+        continue;
+      }
+
+      if (r.bridge) {
+        const isRoad = r.kind === 'arterial' || r.kind === 'campus_road' || r.kind === 'service';
+        const br = buildBridgeDeck(r.pts, hw, terrain, isRoad);
+        if (br) {
+          if (r.kind === 'pedestrian' && !lname.includes('library walk')) {
+            plazaWalkGeos.push(br.deckTop);
+          } else {
+            roadBuckets[r.kind].push(br.deckTop);
+          }
+          concreteStructGeos.push(...br.structure);
+          terrain.addWalkableBridgePath(br.walkPts, hw + 0.5);
         }
         continue;
       }
 
-      const spec = roadSpecs[r.kind];
-      const lname = (r.name || '').toLowerCase();
-      const isLibraryWalk = lname.includes('library walk');
-      const isRidgeWalk = lname.includes('ridge walk');
-      const hw = isLibraryWalk ? 7.6 : isRidgeWalk ? 5.2 : spec.hw;
-      const geo = buildDrapedRibbon(r.pts, hw, spec.yOff, terrain, 3.0, spec.uvLen);
-      if (geo) roadBuckets[r.kind].push(geo);
+      const midPt = r.pts[Math.floor(r.pts.length / 2)];
+      const distFromGeisel = Math.hypot(midPt[0], midPt[1]);
+      if (r.kind === 'footway' && distFromGeisel > 850) continue;
+      if (r.kind === 'service' && distFromGeisel > 1050) continue;
+
+      const effHw = r.kind === 'footway' ? Math.min(1.25, hw) : hw;
+      const geo = buildDrapedRibbon(r.pts, effHw, spec.yOff, terrain, 2.0, spec.uvLen);
+      if (!geo) continue;
+
+      if (r.kind === 'pedestrian' && !lname.includes('library walk')) {
+        plazaWalkGeos.push(geo);
+      } else {
+        roadBuckets[r.kind].push(geo);
+      }
+    }
+
+    if (trolleyTracks.length) {
+      const built = buildUnifiedViaduct(trolleyTracks, terrain);
+      if (built) {
+        for (const route of built.routes3D) {
+          if (route.length >= 4) this.trolleyRoutes.push(route);
+        }
+        roadBuckets.trolley.push(built.deck);
+        concreteStructGeos.push(built.girders, ...built.piers);
+        mastGeos.push(...built.masts);
+        railGeos.push(...built.rails);
+      }
     }
 
     const roadMats: Record<RoadKind, THREE.Material> = {
-      road: new THREE.MeshStandardMaterial({
+      arterial: new THREE.MeshStandardMaterial({
+        map: textures.arterialAsphalt.map,
+        bumpMap: textures.arterialAsphalt.bumpMap,
+        bumpScale: 0.06,
+        roughness: 0.88,
+        metalness: 0.02,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
+      campus_road: new THREE.MeshStandardMaterial({
         map: textures.asphalt.map,
         bumpMap: textures.asphalt.bumpMap,
-        bumpScale: 0.08,
+        bumpScale: 0.06,
         roughness: 0.88,
         metalness: 0.02,
         polygonOffset: true,
         polygonOffsetFactor: -3,
         polygonOffsetUnits: -3,
       }),
+      service: new THREE.MeshStandardMaterial({
+        color: '#6e7379',
+        map: textures.groundConcrete,
+        roughness: 0.92,
+        metalness: 0.02,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
       pedestrian: new THREE.MeshStandardMaterial({
         map: textures.paver.map,
         bumpMap: textures.paver.bumpMap,
-        bumpScale: 0.06,
+        bumpScale: 0.05,
         roughness: 0.86,
         metalness: 0.02,
         polygonOffset: true,
@@ -256,25 +653,28 @@ export class RoadsAndAreasSystem {
         polygonOffsetUnits: -4,
       }),
       footway: new THREE.MeshStandardMaterial({
-        color: '#dfd5c5',
+        color: '#dcd2c2',
+        map: textures.groundConcrete,
         roughness: 0.9,
         polygonOffset: true,
         polygonOffsetFactor: -3,
         polygonOffsetUnits: -3,
       }),
+      steps: new THREE.MeshStandardMaterial({
+        color: '#c8bfb0',
+        roughness: 0.9,
+      }),
       cycleway: new THREE.MeshStandardMaterial({
-        color: '#5a8f7b',
-        roughness: 0.84,
+        color: '#5c7c71',
+        roughness: 0.88,
         polygonOffset: true,
         polygonOffsetFactor: -3,
         polygonOffsetUnits: -3,
       }),
       trolley: new THREE.MeshStandardMaterial({
-        color: '#c2bdb3',
-        roughness: 0.85,
-        polygonOffset: true,
-        polygonOffsetFactor: -4,
-        polygonOffsetUnits: -4,
+        color: '#9e9b95',
+        map: textures.groundConcrete,
+        roughness: 0.88,
       }),
     };
 
@@ -286,21 +686,53 @@ export class RoadsAndAreasSystem {
       if (!merged) continue;
       const mesh = new THREE.Mesh(merged, roadMats[kind]);
       mesh.receiveShadow = true;
-      if (kind === 'trolley') mesh.castShadow = true;
+      if (kind === 'trolley' || kind === 'steps') mesh.castShadow = true;
       this.group.add(mesh);
     }
 
-    if (pierGeos.length) {
-      const mergedPiers = mergeGeometries(pierGeos, false);
-      for (const g of pierGeos) g.dispose();
-      if (mergedPiers) {
-        const pierMesh = new THREE.Mesh(
-          mergedPiers,
+    if (plazaWalkGeos.length) {
+      const mergedPlaza = mergeGeometries(plazaWalkGeos, false);
+      for (const g of plazaWalkGeos) g.dispose();
+      if (mergedPlaza) {
+        const mesh = new THREE.Mesh(
+          mergedPlaza,
+          new THREE.MeshStandardMaterial({
+            color: '#d8cebe',
+            map: textures.groundConcrete,
+            roughness: 0.88,
+            polygonOffset: true,
+            polygonOffsetFactor: -4,
+            polygonOffsetUnits: -4,
+          }),
+        );
+        mesh.receiveShadow = true;
+        this.group.add(mesh);
+      }
+    }
+
+    if (concreteStructGeos.length) {
+      const mergedStruct = mergeGeometries(concreteStructGeos, false);
+      for (const g of concreteStructGeos) g.dispose();
+      if (mergedStruct) {
+        const mesh = new THREE.Mesh(
+          mergedStruct,
           new THREE.MeshStandardMaterial({ color: '#c4bdb0', roughness: 0.9 }),
         );
-        pierMesh.castShadow = true;
-        pierMesh.receiveShadow = true;
-        this.group.add(pierMesh);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        this.group.add(mesh);
+      }
+    }
+
+    if (railGeos.length) {
+      const mergedRails = mergeGeometries(railGeos, false);
+      for (const g of railGeos) g.dispose();
+      if (mergedRails) {
+        const railMesh = new THREE.Mesh(
+          mergedRails,
+          new THREE.MeshStandardMaterial({ color: '#586069', roughness: 0.35, metalness: 0.78 }),
+        );
+        this.group.add(railMesh);
       }
     }
 
@@ -321,8 +753,7 @@ export class RoadsAndAreasSystem {
   }
 
   /**
-   * Scatters thousands of sunlit stylized grass tufts across UCSD's signature lawns
-   * (Sun God Lawn, Sixth/Muir/Revelle lawns, Matthews Quad, Warren lawns) with gentle sea-breeze sway.
+   * Scatters sunlit grass tufts cleanly across UCSD lawns (excluding courts, tracks, parking, and paths).
    */
   private buildSwayingGrassTufts(areas: CampusArea[], terrain: TerrainSystem): void {
     const spots: [number, number, number][] = [];
@@ -332,7 +763,7 @@ export class RoadsAndAreasSystem {
       return seed / 4294967296;
     };
 
-    const maxTufts = 3200;
+    const maxTufts = 4800;
     for (const a of areas) {
       if (spots.length >= maxTufts) break;
       if (a.kind !== 'lawn' || a.poly.length < 3) continue;
@@ -351,7 +782,7 @@ export class RoadsAndAreasSystem {
       }
       const cx = (minX + maxX) * 0.5;
       const cz = (minZ + maxZ) * 0.5;
-      if (Math.hypot(cx, cz) > 780) continue; // Focus lush tufts across walkable core campus
+      if (Math.hypot(cx, cz) > 850) continue;
 
       const boxArea = (maxX - minX) * (maxZ - minZ);
       const target = Math.min(180, Math.max(12, Math.floor(boxArea / 75)));
@@ -360,8 +791,6 @@ export class RoadsAndAreasSystem {
         const tx = minX + rand() * (maxX - minX);
         const tz = minZ + rand() * (maxZ - minZ);
         if (!pointInPoly(tx, tz, a.poly)) continue;
-        // Keep Library Walk clear
-        if (Math.abs(tx - 1.5) < 9.5 && tz > 40 && tz < 350) continue;
         const ty = terrain.getGroundHeight(tx, tz);
         spots.push([tx, ty, tz]);
         placed++;
@@ -370,18 +799,16 @@ export class RoadsAndAreasSystem {
 
     if (!spots.length) return;
 
-    // Crossed 3-blade stylized grass tuft geometry with vertical gradient baked in UV.y
     const blades: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 3; i++) {
       const ang = (i / 3) * Math.PI + 0.25;
-      const b = new THREE.PlaneGeometry(0.55, 0.34, 1, 2);
-      // Taper top vertices inward to form natural grass blade points
+      const b = new THREE.PlaneGeometry(0.52, 0.32, 1, 2);
       const pos = b.attributes.position;
       for (let v = 0; v < pos.count; v++) {
         const y = pos.getY(v);
-        const hNorm = (y + 0.17) / 0.34; // 0 at root -> 1 at tip
+        const hNorm = (y + 0.16) / 0.32;
         pos.setX(v, pos.getX(v) * (1.0 - hNorm * 0.72));
-        pos.setY(v, hNorm * 0.34);
+        pos.setY(v, hNorm * 0.32);
         pos.setZ(v, hNorm * hNorm * 0.08);
       }
       b.rotateY(ang);
@@ -392,7 +819,7 @@ export class RoadsAndAreasSystem {
     blades.forEach((g) => g.dispose());
 
     const mat = new THREE.MeshStandardMaterial({
-      color: '#5f8f41',
+      color: '#679447',
       roughness: 0.96,
       metalness: 0.0,
       envMapIntensity: 0.1,
@@ -412,7 +839,7 @@ export class RoadsAndAreasSystem {
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          vBladeH = clamp(position.y / 0.34, 0.0, 1.0);
+          vBladeH = clamp(position.y / 0.32, 0.0, 1.0);
           vec4 instPos = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
           float sway = sin(uTime * 1.85 + instPos.x * 0.18 + instPos.z * 0.14) * 0.08;
           transformed.x += sway * vBladeH * vBladeH;
@@ -428,9 +855,8 @@ export class RoadsAndAreasSystem {
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          // Rich painterly root-to-sunlit-tip gradient blending seamlessly into lawn turf
-          vec3 rootCol = vec3(0.58, 0.72, 0.48);
-          vec3 tipCol = vec3(1.06, 1.18, 0.74);
+          vec3 rootCol = vec3(0.66, 0.78, 0.54);
+          vec3 tipCol = vec3(1.00, 1.10, 0.72);
           diffuseColor.rgb *= mix(rootCol, tipCol, smoothstep(0.05, 0.95, vBladeH));`,
         );
     };

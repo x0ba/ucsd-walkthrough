@@ -1,0 +1,15 @@
+{
+  "lidarReturns": 11764707,
+  "lidarNodes": 281,
+  "lidarDataset": "USGS 3DEP CA_SanDiegoQL2_2014 + 1m 3DEP Bare-Earth DEM",
+  "groundImageSource": "Handcrafted Procedural PBR Video-Game Textures",
+  "osmElements": 74639,
+  "referenceImagesCount": 1196,
+  "referenceSourceUrls": 1196,
+  "referenceImageSource": "Wikimedia Commons + OSM Appearance Tags",
+  "buildingsCount": 960,
+  "lidarHeightBuildingsCount": 765,
+  "routesCount": 3251,
+  "areasCount": 855,
+  "treesCount": 3500
+}

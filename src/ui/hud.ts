@@ -4,6 +4,7 @@ import type {
   EmoteType,
   HatStyle,
   MovementMode,
+  SourcesManifest,
   StuartPiece,
   TimePreset,
 } from '../world/types';
@@ -38,6 +39,7 @@ export class HudManager {
   private zones: CampusZone[];
   private stuart: StuartHuntSystem;
   private minimap: MinimapRenderer;
+  private sources?: SourcesManifest;
 
   private avatar: AvatarConfig = { ...DEFAULT_AVATAR };
   private titleEl!: HTMLElement;
@@ -89,12 +91,14 @@ export class HudManager {
     stuart: StuartHuntSystem,
     minimap: MinimapRenderer,
     cb: HudCallbacks,
+    sources?: SourcesManifest,
   ) {
     this.root = document.getElementById('ui-root')!;
     this.zones = zones;
     this.stuart = stuart;
     this.minimap = minimap;
     this.cb = cb;
+    this.sources = sources;
 
     this.loadAvatar();
     this.buildDom();
@@ -122,7 +126,17 @@ export class HudManager {
     return { ...this.avatar };
   }
 
+  private formatSourcesSummary(): string {
+    if (!this.sources) return 'USGS 3DEP LiDAR · OpenStreetMap · Handcrafted Procedural PBR';
+    const lidarM = (this.sources.lidarReturns / 1_000_000).toFixed(1);
+    const refPart = this.sources.referenceImagesCount
+      ? `${this.sources.referenceImagesCount.toLocaleString()} Wikimedia ref photos · `
+      : '';
+    return `${refPart}${lidarM}M USGS LiDAR returns · OpenStreetMap · Procedural PBR`;
+  }
+
   private buildDom(): void {
+    const sourcesNote = this.formatSourcesSummary();
     this.root.innerHTML = `
       <section class="title-screen" id="title-screen">
         <div class="title-center">
@@ -136,7 +150,7 @@ export class HudManager {
           <span id="flyover-label">Geisel Library <i>· William Pereira, 1970</i></span>
           <span class="title-footer-right">
             <span id="title-online">1 on campus now</span>
-            <span class="title-credit">© OpenStreetMap contributors</span>
+            <span class="title-credit">${sourcesNote}</span>
           </span>
         </div>
       </section>
@@ -316,6 +330,7 @@ export class HudManager {
             </div>
             <p class="pop-note">Select a college or landmark, or click anywhere on the map to teleport.</p>
             <div id="zone-list"></div>
+            <p class="pop-note" style="margin-top:8px;font-size:0.7rem;opacity:0.75;">${sourcesNote}</p>
           </div>
           <div class="map-stage">
             <canvas id="full-map-canvas" width="640" height="780"></canvas>
