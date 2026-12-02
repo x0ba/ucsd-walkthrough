@@ -193,7 +193,7 @@ async function boot(): Promise<void> {
     onPlay: () => {
       appState = 'playing';
       hud.enterGame();
-      cameraSys.snapToGame(player, terrain);
+      cameraSys.snapToGame(player, terrain, buildings);
     },
     onOpenCustomizer: () => {
       appState = 'customizer';
@@ -206,7 +206,7 @@ async function boot(): Promise<void> {
     onCloseCustomizer: () => {
       appState = 'playing';
       player.teleport(2.4, 114, 0, terrain, buildings);
-      cameraSys.snapToGame(player, terrain);
+      cameraSys.snapToGame(player, terrain, buildings);
       const entered = areaTracker.update(2.4, 114);
       if (entered) hud.showAreaBanner(entered);
     },
@@ -221,7 +221,7 @@ async function boot(): Promise<void> {
     onTimePresetChange: setPreset,
     onTeleport: (x, z, yaw) => {
       player.teleport(x, z, yaw, terrain, buildings);
-      cameraSys.snapToGame(player, terrain);
+      cameraSys.snapToGame(player, terrain, buildings);
       const entered = areaTracker.update(player.position.x, player.position.z);
       if (entered) {
         hud.showAreaBanner(entered);
@@ -408,12 +408,12 @@ async function boot(): Promise<void> {
     setPreset,
     teleport: (x: number, z: number, yaw = 0) => {
       player.teleport(x, z, yaw, terrain, buildings);
-      cameraSys.snapToGame(player, terrain);
+      cameraSys.snapToGame(player, terrain, buildings);
     },
     enterGame: () => {
       appState = 'playing';
       hud.enterGame();
-      cameraSys.snapToGame(player, terrain);
+      cameraSys.snapToGame(player, terrain, buildings);
     },
   };
 
@@ -436,7 +436,7 @@ async function boot(): Promise<void> {
       const canMove = !hud.isMapOpen && !isTypingInInput();
       character.group.visible = cameraSys.perspective === 'third';
       player.update(dt, canMove, terrain, buildings, character);
-      cameraSys.updateInGame(dt, camera, player, terrain);
+      cameraSys.updateInGame(dt, camera, player, terrain, buildings);
 
       const zone = areaTracker.update(player.position.x, player.position.z);
       if (zone) {

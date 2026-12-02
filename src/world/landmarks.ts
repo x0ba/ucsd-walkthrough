@@ -538,19 +538,17 @@ export class LandmarksSystem {
     signBoard.castShadow = true;
     geisel.add(signBoard);
 
-    // Collide only with the core & entrance interior so players walk onto Forum and under the piers
-    buildings.addColliderPoly(
-      [
-        [gx - 8.3, gz - 8.3],
-        [gx + 8.3, gz - 8.3],
-        [gx + 8.3, gz + 10],
-        [gx + 6.1, gz + 10],
-        [gx + 6.1, gz + 21.5],
-        [gx - 6.1, gz + 21.5],
-        [gx - 6.1, gz + 10],
-        [gx - 8.3, gz + 10],
-      ],
-      forumY + 14,
+    // Collide with the grounded core & entrance pavilion; canopy and upper cantilevered tiers are elevated colliders
+    buildings.addColliderBox(gx - 8.3, gx + 8.3, gz - 8.3, gz + 8.3, forumY + 13.7, -1000, false);
+    buildings.addColliderBox(gx - 6.1, gx + 6.1, gz + 8.3, gz + 21.5, entryY + 4.6, -1000, false);
+    buildings.addColliderBox(
+      gx - 6.7,
+      gx + 6.7,
+      gz + 18.0,
+      gz + 23.2,
+      entryY + 5.025,
+      entryY + 4.075,
+      true,
     );
 
     // 6. Signature 16 Monumental Flared 45-Degree Brutalist Piers (4 sides × 4 piers) + tie beams
@@ -713,6 +711,16 @@ export class LandmarksSystem {
       const botCap = new THREE.Mesh(botCapGeo, soffitMat);
       botCap.position.y = t.y - 0.52;
       geisel.add(botCap);
+
+      const worldOutline = outline.map(
+        ([ox, oz]) => [gx + ox, gz + oz] as [number, number],
+      );
+      buildings.addColliderPoly(
+        worldOutline,
+        forumY + t.y + t.h + 0.30,
+        forumY + t.y - 0.52,
+        true,
+      );
     }
 
     // Architectural concrete waffle-slab coffer ribs beneath Floor 6's 64m cantilever overhang
@@ -741,6 +749,16 @@ export class LandmarksSystem {
       trim.position.set(px, 33.7, pz);
       trim.castShadow = true;
       geisel.add(trim);
+
+      buildings.addColliderBox(
+        gx + px - pw * 0.5,
+        gx + px + pw * 0.5,
+        gz + pz - pd * 0.5,
+        gz + pz + pd * 0.5,
+        forumY + 33.9,
+        forumY + 30.5,
+        true,
+      );
     }
 
     this.group.add(geisel);
@@ -946,6 +964,15 @@ export class LandmarksSystem {
     deck.position.set(1.5, -0.05, -6.0);
     deck.receiveShadow = true;
     g.add(deck);
+    buildings.addColliderBox(
+      fx + 1.5 - 6.75,
+      fx + 1.5 + 6.75,
+      fz - 6.0 - 4.75,
+      fz - 6.0 + 4.75,
+      roofY + 0.35,
+      roofY - 0.45,
+      true,
+    );
 
     // Architectural concrete corbel cradle anchoring Fallen Star seamlessly to Jacobs Hall's parapet
     const corbel = new THREE.Mesh(

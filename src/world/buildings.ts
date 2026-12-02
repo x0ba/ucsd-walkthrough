@@ -4,6 +4,27 @@ import type { BuildingStyle, CampusBuilding } from './types';
 import type { TerrainSystem } from './terrain';
 import type { FacadeTextureSet, ProceduralTextures } from './textures';
 
+type RoofShape =
+  | {
+      kind: 'hipped';
+      cx: number;
+      cz: number;
+      eavePoly: [number, number][];
+      eaveY: number;
+      apexY: number;
+    }
+  | {
+      kind: 'vault';
+      cx: number;
+      cz: number;
+      cosA: number;
+      sinA: number;
+      halfMajor: number;
+      minorSpan: number;
+      baseY: number;
+      scaleY: number;
+    };
+
 interface ColliderBox {
   minX: number;
   maxX: number;
@@ -13,6 +34,9 @@ interface ColliderBox {
   holes?: [number, number][][];
   minY: number;
   topY: number;
+  maxTopY: number;
+  elevated?: boolean;
+  roofShape?: RoofShape;
 }
 
 const STYLE_DEFAULT_APPEARANCE: Record<
@@ -557,9 +581,9 @@ function appendHippedRoof(
   normals: number[],
   uvs: number[],
   colors: number[],
-): boolean {
-  if (poly.length < 3 || poly.length > 18) return false;
-  if (!pointInPoly(cx, cz, poly) || minEdgeDist(cx, cz, poly) < 1.6) return false;
+): [number, number][] | null {
+  if (poly.length < 3 || poly.length > 18) return null;
+  if (!pointInPoly(cx, cz, poly) || minEdgeDist(cx, cz, poly) < 1.6) return null;
 
   // Ensure polygon vertices wind consistently and expand eave slightly outward
   const overhang = 0.45;
@@ -612,7 +636,7 @@ function appendHippedRoof(
     }
     uvs.push(0, 0, edgeLen / 4.2, 0, (edgeLen / 4.2) * 0.5, slopeLen / 3.4);
   }
-  return true;
+  return eavePts;
 }
 
 function appendBandLedges(
@@ -852,21 +876,6 @@ export class BuildingSystem {
         if (topY > prevTop) this.buildingTopY.set(bName, topY);
       }
 
-      if (!skipHero) {
-        const box: ColliderBox = {
-          minX,
-          maxX,
-          minZ,
-          maxZ,
-          poly: b.poly,
-          holes: b.holes,
-          minY: hasElevatedBase ? baseY : -1000,
-          topY,
-        };
-        this.colliders.push(box);
-        this.insertGrid(box);
-      }
-
       if (skipHero) continue;
 
       const hash = ((bIdx * 2654435761) >>> 0) / 4294967296;
@@ -915,17 +924,18 @@ export class BuildingSystem {
       const hasGroundLobby = Boolean(b.groundLobby) && !hasElevatedBase && b.height >= 7.0;
 
       // Attempt 3D pitched/hipped roof on homes & ERC coastal stucco buildings
-      let builtHipped = false;
+      let hippedEavePts: [number, number][] | null = null;
+      const roofRise = b.roofRise ?? 2.1;
       if (b.roof === 'hipped' && (!b.holes || b.holes.length === 0)) {
         const pitchCol = b.style === 'erc_coastal_stucco'
           ? new THREE.Color('#b66247').lerp(roofCol, 0.34)
           : roofCol.clone().lerp(new THREE.Color(hash > 0.45 ? '#ac5c44' : '#73685e'), 0.46);
-        builtHipped = appendHippedRoof(
+        hippedEavePts = appendHippedRoof(
           b.poly,
           cx,
           cz,
           topY,
-          b.roofRise ?? 2.1,
+          roofRise,
           pitchCol,
           pitchedPos,
           pitchedNorm,
@@ -933,6 +943,7 @@ export class BuildingSystem {
           pitchedCol,
         );
       }
+      const builtHipped = hippedEavePts !== null;
 
       extrudeVolume(
         b.poly,
@@ -977,6 +988,7 @@ export class BuildingSystem {
           true,
         );
         appendParapetCoping(b.upperTier.poly, upTopY, 0.65, 0.55, copingCol, roofPositions, roofNormals, roofUvs, roofColors);
+        this.addColliderPoly(b.upperTier.poly, upTopY, topY - 0.6, true);
       }
 
       // Crisp parapet cornice rim on flat-roofed buildings
@@ -1050,6 +1062,31 @@ export class BuildingSystem {
       }
 
       // RIMAC Arena signature curved silver barrel-vault steel roof oriented along true polygon principal axis
+      let roofShape: RoofShape | undefined;
+      let boxMinX = minX;
+      let boxMaxX = maxX;
+      let boxMinZ = minZ;
+      let boxMaxZ = maxZ;
+      let maxTopY = topY;
+
+      if (hippedEavePts) {
+        roofShape = {
+          kind: 'hipped',
+          cx,
+          cz,
+          eavePoly: hippedEavePts,
+          eaveY: topY - 0.08,
+          apexY: topY + roofRise,
+        };
+        for (const [ex, ez] of hippedEavePts) {
+          if (ex < boxMinX) boxMinX = ex;
+          if (ex > boxMaxX) boxMaxX = ex;
+          if (ez < boxMinZ) boxMinZ = ez;
+          if (ez > boxMaxZ) boxMaxZ = ez;
+        }
+        maxTopY = Math.max(topY, topY + roofRise);
+      }
+
       if (b.roof === 'vault' || bName.includes('rimac arena')) {
         let bestLenSq = 0;
         let vaultYaw = 0;
@@ -1085,7 +1122,43 @@ export class BuildingSystem {
         vault.scale(1, 0.22, 1);
         vault.translate(cx, topY - 0.35, cz);
         rimacVaultGeos.push(vault);
+
+        const halfMajor = majorSpan * 0.5;
+        roofShape = {
+          kind: 'vault',
+          cx,
+          cz,
+          cosA,
+          sinA,
+          halfMajor,
+          minorSpan,
+          baseY: topY - 0.35,
+          scaleY: 0.22,
+        };
+        const extX = Math.abs(cosA) * halfMajor + Math.abs(sinA) * minorSpan;
+        const extZ = Math.abs(sinA) * halfMajor + Math.abs(cosA) * minorSpan;
+        boxMinX = Math.min(boxMinX, cx - extX);
+        boxMaxX = Math.max(boxMaxX, cx + extX);
+        boxMinZ = Math.min(boxMinZ, cz - extZ);
+        boxMaxZ = Math.max(boxMaxZ, cz + extZ);
+        maxTopY = Math.max(maxTopY, topY - 0.35 + 0.22 * minorSpan);
       }
+
+      const box: ColliderBox = {
+        minX: boxMinX,
+        maxX: boxMaxX,
+        minZ: boxMinZ,
+        maxZ: boxMaxZ,
+        poly: b.poly,
+        holes: b.holes,
+        minY: hasElevatedBase ? baseY : -1000,
+        topY,
+        maxTopY,
+        elevated: hasElevatedBase,
+        roofShape,
+      };
+      this.colliders.push(box);
+      this.insertGrid(box);
 
       // Rooftop mechanical penthouses & HVAC details on large non-pitched campus halls
       if (!builtHipped && !b.upperTier && bw * bd > 580 && b.style !== 'parking_deck' && b.roof !== 'vault' && pointInPolyWithHoles(cx, cz, b.poly, b.holes)) {
@@ -1106,11 +1179,22 @@ export class BuildingSystem {
           roofUvs,
           roofColors,
         );
+        this.addColliderBox(
+          cx - pw * 0.5,
+          cx + pw * 0.5,
+          cz - pd * 0.5,
+          cz + pd * 0.5,
+          topY + ph,
+          topY,
+          true,
+        );
         if (bw > 24 && bd > 24) {
+          const hvacCx = cx + pw * 0.45;
+          const hvacCz = cz - pd * 0.35;
           appendBoxColored(
-            cx + pw * 0.45,
+            hvacCx,
             topY + 0.75,
-            cz - pd * 0.35,
+            hvacCz,
             3.6,
             1.5,
             2.6,
@@ -1119,6 +1203,15 @@ export class BuildingSystem {
             roofNormals,
             roofUvs,
             roofColors,
+          );
+          this.addColliderBox(
+            hvacCx - 1.8,
+            hvacCx + 1.8,
+            hvacCz - 1.3,
+            hvacCz + 1.3,
+            topY + 1.5,
+            topY,
+            true,
           );
         }
       }
@@ -1260,7 +1353,12 @@ export class BuildingSystem {
     return null;
   }
 
-  addColliderPoly(poly: [number, number][], topY = 40): void {
+  addColliderPoly(
+    poly: [number, number][],
+    topY = 40,
+    minY = -1000,
+    elevated = minY > -500,
+  ): void {
     let minX = Infinity,
       maxX = -Infinity,
       minZ = Infinity,
@@ -1271,7 +1369,47 @@ export class BuildingSystem {
       if (z < minZ) minZ = z;
       if (z > maxZ) maxZ = z;
     }
-    const box: ColliderBox = { minX, maxX, minZ, maxZ, poly, minY: -1000, topY };
+    const box: ColliderBox = {
+      minX,
+      maxX,
+      minZ,
+      maxZ,
+      poly,
+      minY,
+      topY,
+      maxTopY: topY,
+      elevated,
+    };
+    this.colliders.push(box);
+    this.insertGrid(box);
+  }
+
+  addColliderBox(
+    minX: number,
+    maxX: number,
+    minZ: number,
+    maxZ: number,
+    topY: number,
+    minY = -1000,
+    elevated = minY > -500,
+  ): void {
+    const poly: [number, number][] = [
+      [minX, minZ],
+      [maxX, minZ],
+      [maxX, maxZ],
+      [minX, maxZ],
+    ];
+    const box: ColliderBox = {
+      minX,
+      maxX,
+      minZ,
+      maxZ,
+      poly,
+      minY,
+      topY,
+      maxTopY: topY,
+      elevated,
+    };
     this.colliders.push(box);
     this.insertGrid(box);
   }
@@ -1284,7 +1422,7 @@ export class BuildingSystem {
         const list = this.grid.get(`${cx + dx},${cz + dz}`);
         if (!list) continue;
         for (const box of list) {
-          if (box.minY > 2) continue;
+          if (box.elevated) continue;
           if (x < box.minX - pad || x > box.maxX + pad || z < box.minZ - pad || z > box.maxZ + pad) {
             continue;
           }
@@ -1293,6 +1431,82 @@ export class BuildingSystem {
       }
     }
     return false;
+  }
+
+  getRoofHeight(x: number, z: number, fromY: number, stepUp = 0.5, footMargin = 0.22): number | null {
+    const cx = Math.floor(x / this.cellSize);
+    const cz = Math.floor(z / this.cellSize);
+    const seen = new Set<ColliderBox>();
+    let best: number | null = null;
+
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const list = this.grid.get(`${cx + dx},${cz + dz}`);
+        if (!list) continue;
+        for (const box of list) {
+          if (seen.has(box)) continue;
+          seen.add(box);
+          if (fromY < box.topY - stepUp) continue;
+          if (
+            x < box.minX - footMargin ||
+            x > box.maxX + footMargin ||
+            z < box.minZ - footMargin ||
+            z > box.maxZ + footMargin
+          ) {
+            continue;
+          }
+          const h = getBoxRoofHeight(box, x, z, footMargin);
+          if (h !== null && (best === null || h > best)) {
+            best = h;
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  getCeilingHeight(
+    x: number,
+    z: number,
+    prevY: number,
+    nextY: number,
+    playerHeight = 1.65,
+    radius = 0.35,
+  ): number | null {
+    const cx = Math.floor(x / this.cellSize);
+    const cz = Math.floor(z / this.cellSize);
+    const seen = new Set<ColliderBox>();
+    let best: number | null = null;
+
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const list = this.grid.get(`${cx + dx},${cz + dz}`);
+        if (!list) continue;
+        for (const box of list) {
+          if (seen.has(box)) continue;
+          seen.add(box);
+          if (box.minY <= -500) continue;
+          if (
+            x < box.minX - radius ||
+            x > box.maxX + radius ||
+            z < box.minZ - radius ||
+            z > box.maxZ + radius
+          ) {
+            continue;
+          }
+          if (prevY + playerHeight > box.minY + 0.25 || nextY + playerHeight <= box.minY) {
+            continue;
+          }
+          const overlaps =
+            pointInPolyWithHoles(x, z, box.poly, box.holes) ||
+            (!pointInPoly(x, z, box.poly) && minEdgeDist(x, z, box.poly) <= radius);
+          if (overlaps && (best === null || box.minY < best)) {
+            best = box.minY;
+          }
+        }
+      }
+    }
+    return best;
   }
 
   private insertGrid(box: ColliderBox): void {
@@ -1313,7 +1527,7 @@ export class BuildingSystem {
     }
   }
 
-  resolveCollision(x: number, y: number, z: number, radius: number): [number, number] {
+  resolveCollision(x: number, y: number, z: number, radius: number, topMargin = 0.5): [number, number] {
     const cx = Math.floor(x / this.cellSize);
     const cz = Math.floor(z / this.cellSize);
     const seen = new Set<ColliderBox>();
@@ -1327,7 +1541,7 @@ export class BuildingSystem {
         for (const box of list) {
           if (seen.has(box)) continue;
           seen.add(box);
-          if (y > box.topY - 0.5 || y + 1.65 < box.minY) continue;
+          if (y >= box.topY - topMargin || y + 1.65 < box.minY) continue;
           if (
             px < box.minX - radius ||
             px > box.maxX + radius ||
@@ -1395,6 +1609,83 @@ export class BuildingSystem {
 
     return [px, pz];
   }
+}
+
+function getBoxRoofHeight(box: ColliderBox, x: number, z: number, footMargin = 0): number | null {
+  const shape = box.roofShape;
+  if (shape?.kind === 'hipped') {
+    const { cx, cz, eavePoly, eaveY, apexY } = shape;
+    let best: number | null = null;
+    for (let i = 0; i < eavePoly.length; i++) {
+      const [ax, az] = eavePoly[i];
+      const [bx, bz] = eavePoly[(i + 1) % eavePoly.length];
+      const v0x = bx - ax;
+      const v0z = bz - az;
+      const v1x = cx - ax;
+      const v1z = cz - az;
+      const denom = v0x * v1z - v1x * v0z;
+      if (Math.abs(denom) <= 1e-8) continue;
+      const v2x = x - ax;
+      const v2z = z - az;
+      const v = (v2x * v1z - v1x * v2z) / denom;
+      const w = (v0x * v2z - v2x * v0z) / denom;
+      const u = 1 - v - w;
+      if (u >= -1e-4 && v >= -1e-4 && w >= -1e-4) {
+        const clampedW = Math.max(0, Math.min(1, w));
+        const h = eaveY + clampedW * (apexY - eaveY);
+        if (best === null || h > best) best = h;
+      }
+    }
+    if (best !== null) return best;
+    if (footMargin > 0 && minEdgeDist(x, z, eavePoly) <= footMargin) {
+      return eaveY;
+    }
+    if (pointInPolyWithHoles(x, z, box.poly, box.holes)) {
+      return box.topY;
+    }
+    return null;
+  }
+
+  if (shape?.kind === 'vault') {
+    const { cx, cz, cosA, sinA, halfMajor, minorSpan, baseY, scaleY } = shape;
+    const rx = x - cx;
+    const rz = z - cz;
+    const localX = rx * cosA - rz * sinA;
+    const localZ = rx * sinA + rz * cosA;
+    let vaultY: number | null = null;
+    if (Math.abs(localX) <= halfMajor + footMargin && Math.abs(localZ) <= minorSpan) {
+      vaultY = baseY + scaleY * Math.sqrt(Math.max(0, minorSpan * minorSpan - localZ * localZ));
+    }
+
+    const onFlat =
+      pointInPolyWithHoles(x, z, box.poly, box.holes) ||
+      (footMargin > 0 &&
+        !pointInPoly(x, z, box.poly) &&
+        minEdgeDist(x, z, box.poly) <= footMargin &&
+        !(box.holes && box.holes.some((h) => pointInPoly(x, z, h))));
+
+    if (onFlat) {
+      return vaultY !== null ? Math.max(box.topY, vaultY) : box.topY;
+    }
+    return vaultY;
+  }
+
+  if (pointInPolyWithHoles(x, z, box.poly, box.holes)) {
+    return box.topY;
+  }
+  if (footMargin > 0) {
+    if (!pointInPoly(x, z, box.poly) && minEdgeDist(x, z, box.poly) <= footMargin) {
+      return box.topY;
+    }
+    if (box.holes) {
+      for (const h of box.holes) {
+        if (pointInPoly(x, z, h) && minEdgeDist(x, z, h) <= footMargin) {
+          return box.topY;
+        }
+      }
+    }
+  }
+  return null;
 }
 
 function pointInPoly(x: number, z: number, poly: [number, number][]): boolean {

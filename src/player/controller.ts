@@ -131,6 +131,9 @@ export class PlayerController {
       this.velocity.y -= 22.0 * dt;
     }
 
+    const prevY = this.position.y;
+    const wasGrounded = this.grounded;
+
     this.position.x += this.velocity.x * dt;
     this.position.y += this.velocity.y * dt;
     this.position.z += this.velocity.z * dt;
@@ -139,19 +142,54 @@ export class PlayerController {
     this.position.x = THREE.MathUtils.clamp(this.position.x, -1520, 1080);
     this.position.z = THREE.MathUtils.clamp(this.position.z, -1080, 1180);
 
-    // Building wall sliding collision
-    const [rx, rz] = buildings.resolveCollision(this.position.x, this.position.y, this.position.z, 0.55);
+    // Prevent ascending through elevated building undersides / cantilevers
+    if (this.position.y > prevY) {
+      const ceilingY = buildings.getCeilingHeight(
+        this.position.x,
+        this.position.z,
+        prevY,
+        this.position.y,
+        1.65,
+        0.35,
+      );
+      if (ceilingY !== null && this.position.y + 1.65 > ceilingY) {
+        this.position.y = ceilingY - 1.65 - 0.01;
+        if (this.velocity.y > 0) this.velocity.y = 0;
+      }
+    }
+
+    // Building wall sliding collision (pre-vertical at higher of prevY / current y so stepping off roofs works cleanly)
+    const [rx, rz] = buildings.resolveCollision(
+      this.position.x,
+      Math.max(prevY, this.position.y),
+      this.position.z,
+      0.55,
+      0.5,
+    );
     this.position.x = rx;
     this.position.z = rz;
 
-    const groundY = terrain.getSurfaceHeight(this.position.x, this.position.z, this.position.y);
-    if (this.position.y <= groundY) {
-      this.position.y = groundY;
+    let surfaceY = terrain.getSurfaceHeight(this.position.x, this.position.z, prevY);
+    const roofY = buildings.getRoofHeight(this.position.x, this.position.z, prevY, 0.5, 0.22);
+    if (roofY !== null && roofY > surfaceY) surfaceY = roofY;
+
+    if (this.position.y <= surfaceY) {
+      this.position.y = surfaceY;
+      if (this.velocity.y < 0) this.velocity.y = 0;
+      this.grounded = true;
+    } else if (wasGrounded && this.mode !== 'glide' && this.velocity.y <= 0 && this.position.y - surfaceY <= 0.35) {
+      // Hug gentle downhill slopes (e.g. hipped/vault roofs) without detaching into air
+      this.position.y = surfaceY;
       this.velocity.y = 0;
       this.grounded = true;
-    } else if (this.position.y > groundY + 0.25) {
+    } else if (this.position.y > surfaceY + 0.25) {
       this.grounded = false;
     }
+
+    // Post-vertical tight wall check so falling onto a lower parapet/wall resolves horizontally
+    const [fx, fz] = buildings.resolveCollision(this.position.x, this.position.y, this.position.z, 0.55, 0.15);
+    this.position.x = fx;
+    this.position.z = fz;
 
     this.currentSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     if (this.currentSpeed > 0.35 && inputLen > 0.05) {

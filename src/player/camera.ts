@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CameraPerspective } from '../world/types';
 import type { TerrainSystem } from '../world/terrain';
+import type { BuildingSystem } from '../world/buildings';
 import type { PlayerController } from './controller';
 
 interface FlyoverStop {
@@ -59,8 +60,8 @@ export class CameraSystem {
     },
   ];
 
-  snapToGame(player: PlayerController, terrain: TerrainSystem): void {
-    const desired = this.computeThirdPersonPos(player, terrain);
+  snapToGame(player: PlayerController, terrain: TerrainSystem, buildings?: BuildingSystem): void {
+    const desired = this.computeThirdPersonPos(player, terrain, buildings);
     this.smoothPos.copy(desired);
     this.smoothLook.set(player.position.x, player.position.y + 1.48, player.position.z);
   }
@@ -80,7 +81,11 @@ export class CameraSystem {
     );
   }
 
-  private computeThirdPersonPos(player: PlayerController, terrain: TerrainSystem): THREE.Vector3 {
+  private computeThirdPersonPos(
+    player: PlayerController,
+    terrain: TerrainSystem,
+    buildings?: BuildingSystem,
+  ): THREE.Vector3 {
     const fwdX = -Math.sin(player.cameraYaw);
     const fwdZ = -Math.cos(player.cameraYaw);
     const horiz = Math.cos(this.pitch) * this.distance;
@@ -88,7 +93,11 @@ export class CameraSystem {
 
     const cx = player.position.x - fwdX * horiz;
     const cz = player.position.z - fwdZ * horiz;
-    const minGround = terrain.getSurfaceHeight(cx, cz) + 0.9;
+    let minGround = terrain.getSurfaceHeight(cx, cz, player.position.y) + 0.9;
+    if (buildings) {
+      const camRoof = buildings.getRoofHeight(cx, cz, player.position.y + 1.8, 0.5, 0.25);
+      if (camRoof !== null) minGround = Math.max(minGround, camRoof + 0.65);
+    }
     const cy = Math.max(minGround, player.position.y + 1.62 + vert);
     return new THREE.Vector3(cx, cy, cz);
   }
@@ -151,6 +160,7 @@ export class CameraSystem {
     camera: THREE.PerspectiveCamera,
     player: PlayerController,
     terrain: TerrainSystem,
+    buildings?: BuildingSystem,
   ): void {
     if (this.perspective === 'first') {
       const eyeY = player.position.y + (player.mode === 'scooter' ? 1.72 : 1.56);
@@ -166,7 +176,7 @@ export class CameraSystem {
       return;
     }
 
-    const desiredPos = this.computeThirdPersonPos(player, terrain);
+    const desiredPos = this.computeThirdPersonPos(player, terrain, buildings);
     const desiredLook = new THREE.Vector3(
       player.position.x,
       player.position.y + 1.48,
